@@ -1,0 +1,7 @@
+/target/
+/bin/
+/.tmp/
+/.state/
+/.cache/
+*.png.tmp
+.DS_Store

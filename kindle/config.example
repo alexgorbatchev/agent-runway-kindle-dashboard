@@ -1,0 +1,7 @@
+# Copy to /mnt/us/kindle-dashboard/config on the Kindle (or pass env vars to kindle/install.sh).
+DASHBOARD_URL="https://example.com/dashboard.png"
+AUTH_TOKEN="replace-with-your-bearer-token"
+REFRESH_INTERVAL="600"
+TIMEZONE="America/Los_Angeles"
+DISABLE_USB_MOUNTING="1"
+FBINK_BIN="/var/local/bin/fbink"
