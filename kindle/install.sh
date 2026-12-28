@@ -3,7 +3,7 @@ set -eu
 
 # Deploy the Kindle e-ink dashboard appliance over SSH.
 # Required env vars:
-#   KINDLE_HOST    Target Kindle IP/hostname (e.g. 192.168.1.34)
+#   KINDLE_HOST    Target Kindle IP/hostname (e.g. 192.0.2.10)
 #   DASHBOARD_URL  HTTPS URL serving /dashboard.png
 # Optional env vars:
 #   KINDLE_USER          SSH user (default: root)

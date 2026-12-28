@@ -1,5 +1,7 @@
 `agent-runway-kindle-dashboard` renders live [Agent Runway](https://github.com/alexgorbatchev/agent-runway) usage forecasts into crisp 1072×1448 8-bit grayscale PNG images for a Kindle e-ink display, and includes a power-aware Kindle appliance daemon that keeps the screen updated over Wi-Fi.
 
+<img alt="1072x1448 e-ink grayscale dashboard showing an inverted Codex run-out warning card above Claude and Antigravity status cards" src="docs/screenshots/dashboard.png" width="460">
+
 # What It Does
 
 - **Server-side e-ink PNG rendering:** Fetches Agent Runway's `/dashboard.json` snapshot and rasterizes a 1072×1448 8-bit grayscale PNG using embedded Maple Mono fonts with no headless browser required.
@@ -62,7 +64,7 @@ curl -fsS -H "Authorization: Bearer $TOKEN" \
 Deploy the appliance onto a jailbroken Kindle over SSH:
 
 ```sh
-KINDLE_HOST=192.168.1.34 \
+KINDLE_HOST=192.0.2.10 \
 SSH_KEY=~/.ssh/id_rsa \
 DASHBOARD_URL=https://your-host.example/dashboard.png \
 AUTH_TOKEN="$TOKEN" \

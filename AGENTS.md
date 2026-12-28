@@ -11,6 +11,7 @@ Rust e-ink PNG renderer service and Kindle Paperwhite 3 appliance client for Age
 - Lint (Clippy + Kindle POSIX shell syntax / shellcheck): `just lint`
 - Tests: `just test` or `just test-affected`
 - Full read-only validation (includes 90% line & function coverage gate): `just check`
+- README screenshots (synthetic fixture data; retake in the same change as any visual layout edit): `just screenshots`
 - Release binary: `just build`
 
 Requires Rust 1.89+, `just`, and `cargo-llvm-cov` with `llvm-tools-preview`.

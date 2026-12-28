@@ -1,0 +1,15 @@
+#!/usr/bin/env bash
+# Regenerate README screenshots from deterministic made-up fixture data. Never uses a real account.
+set -euo pipefail
+
+root=$(cd "$(dirname "$0")/.." && pwd)
+out_dir=${1:-"$root/docs/screenshots"}
+mkdir -p "$out_dir"
+out_dir=$(cd "$out_dir" && pwd)
+
+cargo run --manifest-path "$root/Cargo.toml" --locked -- render \
+  --input "$root/scripts/fixture-dashboard.json" \
+  --output "$out_dir/dashboard.png" \
+  --timezone America/Los_Angeles
+
+echo "Wrote $out_dir/dashboard.png"

@@ -1,0 +1,184 @@
+{
+  "generated_at": "2026-10-14T21:30:00Z",
+  "providers": [
+    {
+      "id": "codex",
+      "name": "Codex",
+      "plan": "pro",
+      "checked_at": "2026-10-14T21:29:40Z",
+      "state": "runs_out",
+      "headline": "Runs out in 1d 7h",
+      "detail": "Weekly limit, resets in 2d 6h",
+      "notice": null,
+      "sign_in_url": null,
+      "limits": [
+        {
+          "id": "codex-weekly",
+          "name": "Weekly limit",
+          "state": "runs_out",
+          "outlook": "Runs out in 1d 7h",
+          "used": "78%",
+          "pace": {
+            "label": "10% ahead of pace",
+            "used_percent": 78.0,
+            "even_percent": 67.9,
+            "refill": "+78% in 2d 6h"
+          },
+          "burn_rate": "0.7%/h",
+          "sustainable_rate": "0.4%/h",
+          "unused_at_reset": null,
+          "runs_out_at": "2026-10-16T04:30:00Z",
+          "resets_at": "2026-10-17T03:30:00Z",
+          "chart": {
+            "starts_at": 1791603000,
+            "resets_at": 1792207800,
+            "points": [
+              [1791610000, 1.0],
+              [1791638000, 6.0],
+              [1791670000, 12.0],
+              [1791705000, 19.0],
+              [1791740000, 20.0],
+              [1791780000, 31.0],
+              [1791815000, 38.0],
+              [1791850000, 39.0],
+              [1791890000, 51.0],
+              [1791925000, 59.0],
+              [1791960000, 60.0],
+              [1791995000, 72.0],
+              [1792013400, 78.0]
+            ],
+            "projection": [1792125000, 100.0]
+          }
+        }
+      ]
+    },
+    {
+      "id": "claude",
+      "name": "Claude",
+      "plan": "max",
+      "checked_at": "2026-10-14T21:29:40Z",
+      "state": "lasts",
+      "headline": "Lasts until reset",
+      "detail": "Weekly limit, 44% unused at reset",
+      "notice": null,
+      "sign_in_url": null,
+      "limits": [
+        {
+          "id": "claude-weekly",
+          "name": "Weekly limit",
+          "state": "lasts",
+          "outlook": "Lasts until reset",
+          "used": "41%",
+          "pace": {
+            "label": "7% under pace",
+            "used_percent": 41.0,
+            "even_percent": 48.3,
+            "refill": "+41% in 3d 14h"
+          },
+          "burn_rate": "0.2%/h",
+          "sustainable_rate": "0.7%/h",
+          "unused_at_reset": "44%",
+          "runs_out_at": null,
+          "resets_at": "2026-10-18T11:30:00Z",
+          "chart": {
+            "starts_at": 1791718200,
+            "resets_at": 1792323000,
+            "points": [
+              [1791725000, 2.0],
+              [1791760000, 12.0],
+              [1791800000, 24.0],
+              [1791845000, 31.0],
+              [1791890000, 34.0],
+              [1791940000, 37.0],
+              [1791980000, 39.0],
+              [1792013400, 41.0]
+            ],
+            "projection": [1792323000, 56.0]
+          }
+        },
+        {
+          "id": "claude-fable-weekly",
+          "name": "Fable weekly limit",
+          "state": "lasts",
+          "outlook": "Lasts until reset",
+          "used": "12%",
+          "pace": {
+            "label": "36% under pace",
+            "used_percent": 12.0,
+            "even_percent": 48.3,
+            "refill": "+12% in 3d 14h"
+          },
+          "burn_rate": "0.1%/h",
+          "sustainable_rate": "1.0%/h",
+          "unused_at_reset": "84%",
+          "runs_out_at": null,
+          "resets_at": "2026-10-18T11:30:00Z",
+          "chart": null
+        }
+      ]
+    },
+    {
+      "id": "agy",
+      "name": "Antigravity",
+      "plan": null,
+      "checked_at": "2026-10-14T21:29:40Z",
+      "state": "lasts",
+      "headline": "Lasts until reset",
+      "detail": "Gemini weekly limit, 72% unused at reset",
+      "notice": null,
+      "sign_in_url": null,
+      "limits": [
+        {
+          "id": "gemini-weekly",
+          "name": "Gemini weekly limit",
+          "state": "lasts",
+          "outlook": "Lasts until reset",
+          "used": "16%",
+          "pace": {
+            "label": "19% under pace",
+            "used_percent": 16.0,
+            "even_percent": 35.1,
+            "refill": "+16% in 4d 13h"
+          },
+          "burn_rate": "0.1%/h",
+          "sustainable_rate": "0.8%/h",
+          "unused_at_reset": "72%",
+          "runs_out_at": null,
+          "resets_at": "2026-10-19T10:30:00Z",
+          "chart": {
+            "starts_at": 1791801000,
+            "resets_at": 1792405800,
+            "points": [
+              [1791810000, 1.0],
+              [1791845000, 4.0],
+              [1791885000, 9.0],
+              [1791920000, 11.0],
+              [1791965000, 14.0],
+              [1792013400, 16.0]
+            ],
+            "projection": [1792405800, 28.0]
+          }
+        },
+        {
+          "id": "gemini-5h",
+          "name": "Gemini 5-hour limit",
+          "state": "lasts",
+          "outlook": "Lasts until reset",
+          "used": "22%",
+          "pace": {
+            "label": "38% under pace",
+            "used_percent": 22.0,
+            "even_percent": 60.0,
+            "refill": "+22% in 2h 0m"
+          },
+          "burn_rate": "4.0%/h",
+          "sustainable_rate": "39%/h",
+          "unused_at_reset": "70%",
+          "runs_out_at": null,
+          "resets_at": "2026-10-14T23:30:00Z",
+          "chart": null
+        }
+      ]
+    }
+  ]
+}

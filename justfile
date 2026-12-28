@@ -65,6 +65,7 @@ lint-kindle:
 
 # Run Clippy with warnings as errors
 lint: lint-kindle
+    bash -n scripts/screenshots
     cargo clippy --all-targets --locked -- -D warnings
 
 # Validate without modifying files
@@ -76,6 +77,10 @@ build:
     mkdir -p bin
     rm -f bin/agent-runway-kindle-dashboard
     cp target/release/agent-runway-kindle-dashboard bin/
+
+# Regenerate README screenshots from synthetic fixture data
+screenshots out="docs/screenshots":
+    scripts/screenshots {{ quote(out) }}
 
 # Remove ignored, reinstallable outputs and expired scratch files
 clean:
