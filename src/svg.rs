@@ -37,8 +37,7 @@ pub fn build_svg(dashboard: &Dashboard, tz: Tz) -> String {
     let updated = format_iso(&dashboard.generated_at, tz);
     let flip_btn_size = 30.0;
     let flip_btn_x = w - PAD_X - flip_btn_size;
-    let flip_btn_y = PAD_TOP + 4.0;
-    let updated_baseline = flip_btn_y + flip_btn_size / 2.0 + 6.5;
+    let flip_btn_y = header_baseline - 7.0 - flip_btn_size / 2.0;
     let _ = writeln!(
         out,
         r##"<text x="{PAD_X}" y="{header_baseline}" font-family="{FONT_FAMILY}" font-size="35" font-weight="700" fill="#000000">Agent Runway</text>"##
@@ -50,8 +49,8 @@ pub fn build_svg(dashboard: &Dashboard, tz: Tz) -> String {
     );
     let _ = writeln!(
         out,
-        r##"<text x="{}" y="{updated_baseline:.1}" text-anchor="end" font-family="{FONT_FAMILY}" font-size="18" font-weight="600" fill="#111111">Updated {}</text>"##,
-        flip_btn_x - 14.0,
+        r##"<text x="{}" y="{header_baseline}" text-anchor="end" font-family="{FONT_FAMILY}" font-size="18" font-weight="600" fill="#111111">Updated {}</text>"##,
+        flip_btn_x - 20.0,
         escape_xml(&updated)
     );
     draw_flip_button(&mut out, flip_btn_x, flip_btn_y, flip_btn_size);
@@ -88,19 +87,19 @@ pub fn build_svg(dashboard: &Dashboard, tz: Tz) -> String {
 fn draw_flip_button(out: &mut String, x: f64, y: f64, size: f64) {
     let cx = x + size / 2.0;
     let cy = y + size / 2.0;
-    let left_x = cx - 4.5;
-    let right_x = cx + 4.5;
-    let top_y = cy - 7.5;
-    let bot_y = cy + 7.5;
+    let r = 7.2;
+    // Classic clockwise rotate icon (275-degree arc ending in a crisp top-right arrowhead)
+    let start_x = cx + r * 0.966; // +15 deg below right
+    let start_y = cy + r * 0.259;
+    let end_x = cx + r * 0.707; // -45 deg (top-right)
+    let end_y = cy - r * 0.707;
     let _ = writeln!(
         out,
-        r##"<g id="flip-button"><rect x="{x:.1}" y="{y:.1}" width="{size:.1}" height="{size:.1}" rx="6" ry="6" fill="#ffffff" stroke="#000000" stroke-width="1.8"/><path d="M {left_x:.1} {bot_y:.1} L {left_x:.1} {top_y:.1} M {l1:.1} {t1:.1} L {left_x:.1} {top_y:.1} L {l2:.1} {t1:.1} M {right_x:.1} {top_y:.1} L {right_x:.1} {bot_y:.1} M {r1:.1} {b1:.1} L {right_x:.1} {bot_y:.1} L {r2:.1} {b1:.1}" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>"##,
-        l1 = left_x - 3.5,
-        l2 = left_x + 3.5,
-        t1 = top_y + 3.8,
-        r1 = right_x - 3.5,
-        r2 = right_x + 3.5,
-        b1 = bot_y - 3.8,
+        r##"<g id="flip-button"><rect x="{x:.1}" y="{y:.1}" width="{size:.1}" height="{size:.1}" rx="6" ry="6" fill="#ffffff" stroke="#000000" stroke-width="1.8"/><path d="M {start_x:.1} {start_y:.1} A {r:.1} {r:.1} 0 1 1 {end_x:.1} {end_y:.1} M {end_x:.1} {end_y:.1} L {a1x:.1} {a1y:.1} M {end_x:.1} {end_y:.1} L {a2x:.1} {a2y:.1}" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>"##,
+        a1x = end_x - 4.4,
+        a1y = end_y + 0.2,
+        a2x = end_x - 0.2,
+        a2y = end_y - 4.4,
     );
 }
 
