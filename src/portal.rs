@@ -30,8 +30,16 @@ pub struct PortalConfig {
     pub portal_url: String,
     pub scan_file: Option<PathBuf>,
     pub profiles_file: Option<PathBuf>,
+    pub error_file: Option<PathBuf>,
     pub result_file: PathBuf,
     pub timeout: Duration,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+pub struct LastConnectionError {
+    pub ssid: String,
+    pub message: String,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
@@ -52,6 +60,7 @@ pub struct PortalStatus {
     pub timeout_secs: u64,
     pub networks: Vec<ScannedNetwork>,
     pub saved_networks: Vec<String>,
+    pub last_error: Option<LastConnectionError>,
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -253,6 +262,13 @@ pub fn build_router(config: &PortalConfig, shutdown: Arc<Notify>) -> Router {
         .map(|raw| parse_saved_profiles(&raw))
         .unwrap_or_default();
 
+    let last_error = config
+        .error_file
+        .as_deref()
+        .and_then(|path| fs::read_to_string(path).ok())
+        .and_then(|raw| serde_json::from_str::<LastConnectionError>(&raw).ok())
+        .filter(|err| !err.ssid.trim().is_empty() && !err.message.trim().is_empty());
+
     let state = PortalState {
         status: PortalStatus {
             hotspot_ssid: config.hotspot_ssid.clone(),
@@ -260,6 +276,7 @@ pub fn build_router(config: &PortalConfig, shutdown: Arc<Notify>) -> Router {
             timeout_secs: config.timeout.as_secs(),
             networks,
             saved_networks,
+            last_error,
         },
         portal_url: config.portal_url.clone(),
         result_file: config.result_file.clone(),
@@ -571,6 +588,7 @@ Hash Index: 2
     fn sample_portal_config(dir: &Path) -> (PortalConfig, PathBuf) {
         let scan_file = dir.join("scan.txt");
         let profiles_file = dir.join("profiles.txt");
+        let error_file = dir.join("error.json");
         let result_file = dir.join("result.json");
         fs::write(
             &scan_file,
@@ -582,12 +600,18 @@ Hash Index: 2
             "Hash Index: 0\n\tessid = \"Home-WiFi\"\n\tpsk = \"secret\"\n",
         )
         .unwrap();
+        fs::write(
+            &error_file,
+            r#"{"ssid":"Studio-WiFi","message":"Check the Wi-Fi password and try again."}"#,
+        )
+        .unwrap();
         let config = PortalConfig {
             listen: "127.0.0.1:0".parse().unwrap(),
             hotspot_ssid: "Kindle-Runway-Setup".to_owned(),
             portal_url: "http://192.168.4.1/".to_owned(),
             scan_file: Some(scan_file),
             profiles_file: Some(profiles_file),
+            error_file: Some(error_file),
             result_file: result_file.clone(),
             timeout: Duration::from_secs(300),
         };
@@ -661,6 +685,7 @@ Hash Index: 2
         let json: serde_json::Value = serde_json::from_slice(&body).unwrap();
         assert_eq!(json["networks"][0]["ssid"], "Studio-WiFi");
         assert_eq!(json["savedNetworks"][0], "Home-WiFi");
+        assert_eq!(json["lastError"]["ssid"], "Studio-WiFi");
     }
 
     #[tokio::test]
@@ -736,6 +761,7 @@ Hash Index: 2
             portal_url: "http://192.168.4.1/".to_owned(),
             scan_file: None,
             profiles_file: None,
+            error_file: None,
             result_file: bad_result,
             timeout: Duration::from_millis(20),
         };

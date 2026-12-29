@@ -6,12 +6,18 @@ export interface IScannedNetwork {
   readonly known: boolean;
 }
 
+export interface ILastConnectionError {
+  readonly ssid: string;
+  readonly message: string;
+}
+
 export interface IPortalStatus {
   readonly hotspotSsid: string;
   readonly portalUrl: string;
   readonly timeoutSecs: number;
   readonly networks: readonly IScannedNetwork[];
   readonly savedNetworks: readonly string[];
+  readonly lastError: ILastConnectionError | null;
 }
 
 export interface IConnectPayload {

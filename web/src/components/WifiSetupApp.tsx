@@ -60,7 +60,7 @@ export function WifiSetupApp({ initialStatus }: IWifiSetupAppProps): ReactElemen
   const formId = useId();
   const [status, setStatus] = useState<IPortalStatus | null>(initialStatus ?? null);
   const [loadError, setLoadError] = useState<string | null>(null);
-  const [ssid, setSsid] = useState("");
+  const [ssid, setSsid] = useState(initialStatus?.lastError?.ssid ?? "");
   const [password, setPassword] = useState("");
   const [secured, setSecured] = useState(true);
   const [showPassword, setShowPassword] = useState(false);
@@ -79,6 +79,10 @@ export function WifiSetupApp({ initialStatus }: IWifiSetupAppProps): ReactElemen
       .then((data) => {
         if (!cancelled) {
           setStatus(data);
+          const failedSsid = data.lastError?.ssid;
+          if (failedSsid) {
+            setSsid((current) => (current.trim().length === 0 ? failedSsid : current));
+          }
         }
       })
       .catch((error: unknown) => {
@@ -241,6 +245,160 @@ export function WifiSetupApp({ initialStatus }: IWifiSetupAppProps): ReactElemen
     );
   }
 
+  const isRetryingFailedSsid = Boolean(
+    status?.lastError && ssid.trim() === status.lastError.ssid && password.length === 0,
+  );
+  const isKnownSelectedSsid = Boolean(status?.savedNetworks.includes(ssid.trim()));
+
+  const nearbyNetworksCard = status ? (
+    <Card role="region" aria-label="Nearby Wi-Fi networks">
+      <CardHeader>
+        <CardTitle>
+          <h2>Nearby networks</h2>
+        </CardTitle>
+        <CardDescription>Tap a network to prefill its name, or enter any hidden SSID below.</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <NetworkList networks={status.networks} selectedSsid={ssid} onSelect={handleSelectNetwork} />
+      </CardContent>
+    </Card>
+  ) : null;
+
+  const credentialsCard = (
+    <Card role="region" aria-label="Wi-Fi credentials">
+      <CardHeader>
+        <CardTitle>
+          <h2>Connect to Wi-Fi</h2>
+        </CardTitle>
+        <CardDescription>
+          Credentials are saved to Kindle&apos;s encrypted Wi-Fi store and used on future wakes.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          id={`${formId}-wifi`}
+          aria-label="Wi-Fi network credentials"
+          onSubmit={(event) => {
+            void handleSubmit(event);
+          }}
+        >
+          <FieldGroup>
+            <Field data-invalid={validationError !== null || undefined}>
+              <FieldLabel htmlFor={`${formId}-ssid`}>Network name (SSID)</FieldLabel>
+              <Input
+                id={`${formId}-ssid`}
+                name="ssid"
+                value={ssid}
+                onValueChange={(value) => {
+                  setSsid(value);
+                  setValidationError(null);
+                }}
+                placeholder="Office Wi-Fi"
+                autoCapitalize="none"
+                autoCorrect="off"
+                spellCheck={false}
+                required
+              />
+            </Field>
+
+            <Field orientation="horizontal">
+              <Checkbox
+                id={`${formId}-secured`}
+                checked={secured}
+                onCheckedChange={(checked) => {
+                  setSecured(checked);
+                  if (!checked) {
+                    setPassword("");
+                  }
+                  setValidationError(null);
+                }}
+              />
+              <FieldContent>
+                <FieldLabel htmlFor={`${formId}-secured`}>Network requires a password</FieldLabel>
+                <FieldDescription>Uncheck for open networks without a WPA2 passphrase.</FieldDescription>
+              </FieldContent>
+            </Field>
+
+            {secured ? (
+              <Field data-invalid={validationError !== null || isRetryingFailedSsid || undefined}>
+                <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
+                <ButtonGroup>
+                  <Input
+                    id={`${formId}-password`}
+                    name="password"
+                    type={showPassword ? "text" : "password"}
+                    value={password}
+                    onValueChange={(value) => {
+                      setPassword(value);
+                      setValidationError(null);
+                    }}
+                    autoComplete="off"
+                    autoCapitalize="none"
+                    autoCorrect="off"
+                    spellCheck={false}
+                    placeholder="Enter Wi-Fi password"
+                  />
+                  <Button
+                    type="button"
+                    variant="outline"
+                    size="icon"
+                    aria-label={showPassword ? "Hide password" : "Show password"}
+                    onClick={() => setShowPassword((current) => !current)}
+                  >
+                    {showPassword ? <EyeOffIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
+                  </Button>
+                </ButtonGroup>
+                {isRetryingFailedSsid && status?.lastError ? (
+                  <FieldError>Re-enter the password for {status.lastError.ssid}.</FieldError>
+                ) : isKnownSelectedSsid ? (
+                  <FieldDescription>Leave blank to keep the password already saved on the Kindle.</FieldDescription>
+                ) : (
+                  <FieldDescription>Enter the WPA2 password for this network.</FieldDescription>
+                )}
+              </Field>
+            ) : null}
+
+            {validationError ? <FieldError>{validationError}</FieldError> : null}
+
+            {submitError ? (
+              <Alert variant="destructive">
+                <CircleAlertIcon aria-hidden="true" />
+                <AlertTitle>
+                  <strong>Could not connect</strong>
+                </AlertTitle>
+                <AlertDescription>
+                  <Text size="xs" tone="muted">
+                    {submitError}
+                  </Text>
+                </AlertDescription>
+              </Alert>
+            ) : null}
+          </FieldGroup>
+        </form>
+      </CardContent>
+      <CardFooter>
+        <Stack direction="horizontal" gap="control" wrap>
+          <Button type="submit" form={`${formId}-wifi`} loading={submitting} disabled={cancelling}>
+            <WifiIcon aria-hidden="true" data-icon="inline-start" />
+            Save and connect
+          </Button>
+          <Button
+            type="button"
+            variant="outline"
+            loading={cancelling}
+            disabled={submitting}
+            onClick={() => {
+              void handleCancel();
+            }}
+          >
+            <XIcon aria-hidden="true" data-icon="inline-start" />
+            Cancel
+          </Button>
+        </Stack>
+      </CardFooter>
+    </Card>
+  );
+
   return (
     <Stack
       data-testid="WifiSetupApp"
@@ -251,6 +409,20 @@ export function WifiSetupApp({ initialStatus }: IWifiSetupAppProps): ReactElemen
       <Container width="sm" padding="panel">
         <Stack gap="section">
           {pageHeader}
+
+          {status?.lastError ? (
+            <Alert variant="destructive">
+              <CircleAlertIcon aria-hidden="true" />
+              <AlertTitle>
+                <strong>Could not connect to {status.lastError.ssid}.</strong>
+              </AlertTitle>
+              <AlertDescription>
+                <Text size="xs" tone="muted">
+                  {status.lastError.message}
+                </Text>
+              </AlertDescription>
+            </Alert>
+          ) : null}
 
           {loadError ? (
             <ErrorAlert
@@ -274,142 +446,17 @@ export function WifiSetupApp({ initialStatus }: IWifiSetupAppProps): ReactElemen
             </Card>
           ) : null}
 
-          {status ? (
-            <Card role="region" aria-label="Nearby Wi-Fi networks">
-              <CardHeader>
-                <CardTitle>
-                  <h2>Nearby networks</h2>
-                </CardTitle>
-                <CardDescription>Tap a network to prefill its name, or enter any hidden SSID below.</CardDescription>
-              </CardHeader>
-              <CardContent>
-                <NetworkList networks={status.networks} selectedSsid={ssid} onSelect={handleSelectNetwork} />
-              </CardContent>
-            </Card>
-          ) : null}
-
-          <Card role="region" aria-label="Wi-Fi credentials">
-            <CardHeader>
-              <CardTitle>
-                <h2>Connect to Wi-Fi</h2>
-              </CardTitle>
-              <CardDescription>
-                Credentials are saved to Kindle&apos;s encrypted Wi-Fi store and used on future wakes.
-              </CardDescription>
-            </CardHeader>
-            <CardContent>
-              <form
-                id={`${formId}-wifi`}
-                aria-label="Wi-Fi network credentials"
-                onSubmit={(event) => {
-                  void handleSubmit(event);
-                }}
-              >
-                <FieldGroup>
-                  <Field data-invalid={validationError !== null || undefined}>
-                    <FieldLabel htmlFor={`${formId}-ssid`}>Network name (SSID)</FieldLabel>
-                    <Input
-                      id={`${formId}-ssid`}
-                      name="ssid"
-                      value={ssid}
-                      onValueChange={(value) => {
-                        setSsid(value);
-                        setValidationError(null);
-                      }}
-                      placeholder="Office Wi-Fi"
-                      autoCapitalize="none"
-                      autoCorrect="off"
-                      spellCheck={false}
-                      required
-                    />
-                  </Field>
-
-                  <Field orientation="horizontal">
-                    <Checkbox
-                      id={`${formId}-secured`}
-                      checked={secured}
-                      onCheckedChange={(checked) => {
-                        setSecured(checked);
-                        if (!checked) {
-                          setPassword("");
-                        }
-                        setValidationError(null);
-                      }}
-                    />
-                    <FieldContent>
-                      <FieldLabel htmlFor={`${formId}-secured`}>Network requires a password</FieldLabel>
-                      <FieldDescription>Uncheck for open networks without a WPA2 passphrase.</FieldDescription>
-                    </FieldContent>
-                  </Field>
-
-                  {secured ? (
-                    <Field data-invalid={validationError !== null || undefined}>
-                      <FieldLabel htmlFor={`${formId}-password`}>Password</FieldLabel>
-                      <ButtonGroup>
-                        <Input
-                          id={`${formId}-password`}
-                          name="password"
-                          type={showPassword ? "text" : "password"}
-                          value={password}
-                          onValueChange={(value) => {
-                            setPassword(value);
-                            setValidationError(null);
-                          }}
-                          autoComplete="off"
-                          autoCapitalize="none"
-                          autoCorrect="off"
-                          spellCheck={false}
-                          placeholder="Enter Wi-Fi password"
-                        />
-                        <Button
-                          type="button"
-                          variant="outline"
-                          size="icon"
-                          aria-label={showPassword ? "Hide password" : "Show password"}
-                          onClick={() => setShowPassword((current) => !current)}
-                        >
-                          {showPassword ? <EyeOffIcon aria-hidden="true" /> : <EyeIcon aria-hidden="true" />}
-                        </Button>
-                      </ButtonGroup>
-                      <FieldDescription>
-                        Leave blank only if this network is already saved on the Kindle.
-                      </FieldDescription>
-                    </Field>
-                  ) : null}
-
-                  {validationError ? <FieldError>{validationError}</FieldError> : null}
-
-                  {submitError ? (
-                    <Alert variant="destructive">
-                      <CircleAlertIcon aria-hidden="true" />
-                      <AlertTitle>Could not connect</AlertTitle>
-                      <AlertDescription>{submitError}</AlertDescription>
-                    </Alert>
-                  ) : null}
-                </FieldGroup>
-              </form>
-            </CardContent>
-            <CardFooter>
-              <Stack direction="horizontal" gap="control" wrap>
-                <Button type="submit" form={`${formId}-wifi`} loading={submitting} disabled={cancelling}>
-                  <WifiIcon aria-hidden="true" data-icon="inline-start" />
-                  Save and connect
-                </Button>
-                <Button
-                  type="button"
-                  variant="outline"
-                  loading={cancelling}
-                  disabled={submitting}
-                  onClick={() => {
-                    void handleCancel();
-                  }}
-                >
-                  <XIcon aria-hidden="true" data-icon="inline-start" />
-                  Cancel
-                </Button>
-              </Stack>
-            </CardFooter>
-          </Card>
+          {status?.lastError ? (
+            <>
+              {credentialsCard}
+              {nearbyNetworksCard}
+            </>
+          ) : (
+            <>
+              {nearbyNetworksCard}
+              {credentialsCard}
+            </>
+          )}
 
           {status && status.savedNetworks.length > 0 ? (
             <Card role="region" aria-label="Saved Wi-Fi networks" size="sm">

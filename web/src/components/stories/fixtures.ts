@@ -12,4 +12,13 @@ export const fixture_portalStatus: IPortalStatus = {
   timeoutSecs: 300,
   networks: fixture_scannedNetworks,
   savedNetworks: ["Home-Mesh", "Workshop-2G"],
+  lastError: null,
+};
+
+export const fixture_portalStatusWithError: IPortalStatus = {
+  ...fixture_portalStatus,
+  lastError: {
+    ssid: "Studio-WiFi",
+    message: "Check the Wi-Fi password and try again.",
+  },
 };

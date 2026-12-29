@@ -23,11 +23,13 @@ escape_lipc_str() {
 ESC_SSID=$(escape_lipc_str "$WIFI_SSID")
 
 if [ "$WIFI_SECURED" = "0" ]; then
+    lipc-set-prop com.lab126.wifid deleteProfile "$WIFI_SSID" >/dev/null 2>&1 || true
     printf '{ essid = "%s", secured = "no", smethod = "", key_mgmt = "NONE", store_nw_user_pref = (0) }\n' \
         "$ESC_SSID" | lipc-hash-prop com.lab126.wifid createProfile >/dev/null
     echo "Saved open Wi-Fi profile for SSID: ${WIFI_SSID}"
 elif [ -n "$WIFI_PSK" ]; then
     ESC_PSK=$(escape_lipc_str "$WIFI_PSK")
+    lipc-set-prop com.lab126.wifid deleteProfile "$WIFI_SSID" >/dev/null 2>&1 || true
     printf '{ essid = "%s", secured = "yes", smethod = "wpa2", key_mgmt = "WPA2-PSK", psk = "%s", store_nw_user_pref = (0) }\n' \
         "$ESC_SSID" "$ESC_PSK" | lipc-hash-prop com.lab126.wifid createProfile >/dev/null
     echo "Saved WPA2 Wi-Fi profile for SSID: ${WIFI_SSID}"

@@ -45,8 +45,8 @@ export function NetworkList({ networks, selectedSsid, onSelect }: INetworkListPr
               aria-current={isSelected ? "true" : undefined}
               render={<button type="button" onClick={() => onSelect(network)} />}
             >
-              <ItemMedia variant="icon" aria-hidden="true">
-                <WifiIcon />
+              <ItemMedia aria-hidden="true">
+                <WifiIcon size={16} />
               </ItemMedia>
               <ItemContent>
                 <ItemTitle truncate>{network.ssid}</ItemTitle>

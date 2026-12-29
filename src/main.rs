@@ -106,6 +106,10 @@ enum Command {
         #[arg(long, default_value_t = 300)]
         timeout_secs: u64,
 
+        /// Optional inverted error banner shown at the top of the setup screen (e.g., wrong password)
+        #[arg(long)]
+        error_banner: Option<String>,
+
         /// Render a full-screen status message instead of the QR setup instructions
         #[arg(long)]
         status_title: Option<String>,
@@ -140,6 +144,10 @@ enum Command {
         /// Path to dumped `lipc-hash-prop -n com.lab126.wifid profileData` output
         #[arg(long)]
         profiles_file: Option<PathBuf>,
+
+        /// Optional JSON file describing the previous failed connection attempt
+        #[arg(long)]
+        error_file: Option<PathBuf>,
 
         /// File path where submitted credentials or cancel result JSON is written
         #[arg(long)]
@@ -212,15 +220,19 @@ async fn run_cli(cli: Cli) -> Result<()> {
             password,
             portal_url,
             timeout_secs,
+            error_banner,
             status_title,
             status_highlight,
             status_detail,
         } => run_setup_screen(
             &output,
-            ssid,
-            password,
-            portal_url,
-            timeout_secs,
+            &HotspotScreenConfig {
+                ssid,
+                password,
+                portal_url,
+                timeout_secs,
+                error_banner,
+            },
             status_title.as_deref(),
             &status_highlight,
             &status_detail,
@@ -231,6 +243,7 @@ async fn run_cli(cli: Cli) -> Result<()> {
             portal_url,
             scan_file,
             profiles_file,
+            error_file,
             result_file,
             timeout_secs,
         } => {
@@ -240,6 +253,7 @@ async fn run_cli(cli: Cli) -> Result<()> {
                 portal_url,
                 scan_file,
                 profiles_file,
+                error_file,
                 result_file,
                 timeout: Duration::from_secs(timeout_secs),
             })
@@ -248,13 +262,9 @@ async fn run_cli(cli: Cli) -> Result<()> {
     }
 }
 
-#[allow(clippy::too_many_arguments)]
 fn run_setup_screen(
     output: &std::path::Path,
-    ssid: String,
-    password: String,
-    portal_url: String,
-    timeout_secs: u64,
+    hotspot: &HotspotScreenConfig,
     status_title: Option<&str>,
     status_highlight: &str,
     status_detail: &str,
@@ -263,15 +273,7 @@ fn run_setup_screen(
     let bytes = if let Some(title) = status_title {
         setup_screen::render_status_png(&renderer, title, status_highlight, status_detail)?
     } else {
-        setup_screen::render_hotspot_png(
-            &renderer,
-            &HotspotScreenConfig {
-                ssid,
-                password,
-                portal_url,
-                timeout_secs,
-            },
-        )?
+        setup_screen::render_hotspot_png(&renderer, hotspot)?
     };
     fs::write(output, bytes).with_context(|| format!("failed to write {}", output.display()))?;
     Ok(())
