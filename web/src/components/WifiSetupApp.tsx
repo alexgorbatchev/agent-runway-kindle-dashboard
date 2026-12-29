@@ -188,13 +188,8 @@ export function WifiSetupApp({ initialStatus }: IWifiSetupAppProps): ReactElemen
 
   if (completion.kind === "connected") {
     return (
-      <Stack
-        data-testid="WifiSetupApp"
-        height="min-viewport"
-        align="center"
-        render={<main aria-label="Kindle Wi-Fi setup" />}
-      >
-        <Container width="sm" padding="panel">
+      <Stack data-testid="WifiSetupApp" height="min-viewport" render={<main aria-label="Kindle Wi-Fi setup" />}>
+        <Container width="md" padding="control">
           <Stack gap="section">
             {pageHeader}
             <Card role="region" aria-label="Wi-Fi connection status">
@@ -222,13 +217,8 @@ export function WifiSetupApp({ initialStatus }: IWifiSetupAppProps): ReactElemen
 
   if (completion.kind === "cancelled") {
     return (
-      <Stack
-        data-testid="WifiSetupApp"
-        height="min-viewport"
-        align="center"
-        render={<main aria-label="Kindle Wi-Fi setup" />}
-      >
-        <Container width="sm" padding="panel">
+      <Stack data-testid="WifiSetupApp" height="min-viewport" render={<main aria-label="Kindle Wi-Fi setup" />}>
+        <Container width="md" padding="control">
           <Stack gap="section">
             {pageHeader}
             <Card role="region" aria-label="Wi-Fi setup closed">
@@ -400,13 +390,8 @@ export function WifiSetupApp({ initialStatus }: IWifiSetupAppProps): ReactElemen
   );
 
   return (
-    <Stack
-      data-testid="WifiSetupApp"
-      height="min-viewport"
-      align="center"
-      render={<main aria-label="Kindle Wi-Fi setup" />}
-    >
-      <Container width="sm" padding="panel">
+    <Stack data-testid="WifiSetupApp" height="min-viewport" render={<main aria-label="Kindle Wi-Fi setup" />}>
+      <Container width="md" padding="control">
         <Stack gap="section">
           {pageHeader}
 
