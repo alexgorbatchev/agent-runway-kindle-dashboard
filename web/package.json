@@ -1,0 +1,29 @@
+{
+  "name": "agent-runway-kindle-portal",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@alexgorbatchev/shadcn": "github:alexgorbatchev/shadcn#33759ac90c88644acc55615427f8cf4e4e5bb89a",
+    "@base-ui/react": "1.10.0",
+    "@base-ui/utils": "0.6.0",
+    "class-variance-authority": "^0.7.1",
+    "clsx": "^2.1.1",
+    "lucide-react": "^1.96.0",
+    "react": "^19.1.0",
+    "react-dom": "^19.1.0",
+    "tailwind-merge": "^3.7.3",
+    "tw-animate-css": "^1.5.0",
+    "usehooks-ts": "^3.1.1"
+  },
+  "devDependencies": {
+    "@alexgorbatchev/typescript-ai-policy": "github:alexgorbatchev/typescript-ai-policy#c89246c09538b25e177d9184fa3a92d932f66615",
+    "@storybook/react": "^11.1.0",
+    "@types/bun": "^1.2.15",
+    "@types/react": "^19.1.0",
+    "@types/react-dom": "^19.1.0",
+    "bun-plugin-tailwind": "^0.1.2",
+    "storybook": "^11.1.0",
+    "tailwindcss": "^4.1.8",
+    "ts-unused": "github:alexgorbatchev/ts-unused#05b1a932e19ad2b66c71fc31c10889f1107f3d5f"
+  }
+}

@@ -1,0 +1,99 @@
+#!/usr/bin/env bash
+# Reproducibly cross-compile static ARMv7 soft-float musl binaries for Kindle Paperwhite 3:
+#   bin/kindle/hostapd        (hostapd 2.11 + libnl-tiny)
+#   bin/kindle/kindle-portal  (Rust setup-screen renderer + captive portal HTTP server)
+# Requires: zig, rustup target armv7-unknown-linux-musleabi, bun, curl, make.
+set -euo pipefail
+
+ROOT=$(cd "$(dirname "$0")/.." && pwd)
+OUT_DIR="$ROOT/bin/kindle"
+mkdir -p "$OUT_DIR" "$ROOT/.tmp"
+WORK_DIR=$(mktemp -d "$ROOT/.tmp/kindle-build.XXXXXX")
+trap 'rm -rf "$WORK_DIR"' EXIT INT TERM
+
+for tool in zig cargo rustup bun curl make; do
+    if ! command -v "$tool" >/dev/null 2>&1; then
+        echo "Missing required build tool: $tool" >&2
+        exit 1
+    fi
+done
+
+if ! rustup target list --installed | grep -qx 'armv7-unknown-linux-musleabi'; then
+    echo "Installing rustup target armv7-unknown-linux-musleabi..."
+    rustup target add armv7-unknown-linux-musleabi
+fi
+
+cat > "$WORK_DIR/arm-cc" <<'WRAP'
+#!/bin/sh
+exec zig cc -target arm-linux-musleabi -mcpu=cortex_a9 -O2 "$@"
+WRAP
+chmod +x "$WORK_DIR/arm-cc"
+
+# 1. Build embedded captive portal web bundle.
+echo "Building captive portal web bundle..."
+(cd "$ROOT/web" && bun install --frozen-lockfile && bun run scripts/build.ts)
+
+# 2. Cross-compile static ARM kindle-portal Rust binary (without reqwest/TLS server deps).
+echo "Cross-compiling kindle-portal (armv7-unknown-linux-musleabi)..."
+CARGO_TARGET_ARMV7_UNKNOWN_LINUX_MUSLEABI_LINKER="$WORK_DIR/arm-cc" \
+CC_armv7_unknown_linux_musleabi="$WORK_DIR/arm-cc" \
+RUSTFLAGS="-C target-feature=+crt-static -C link-self-contained=no -C strip=symbols" \
+cargo build \
+    --manifest-path "$ROOT/Cargo.toml" \
+    --release \
+    --locked \
+    --no-default-features \
+    --target armv7-unknown-linux-musleabi
+
+cp "$ROOT/target/armv7-unknown-linux-musleabi/release/agent-runway-kindle-dashboard" "$OUT_DIR/kindle-portal"
+chmod 0755 "$OUT_DIR/kindle-portal"
+
+# 3. Cross-compile static ARM hostapd 2.11 with libnl-tiny if missing or --rebuild passed.
+if [ ! -x "$OUT_DIR/hostapd" ] || [ "${1:-}" = "--rebuild" ]; then
+    echo "Cross-compiling static ARM hostapd 2.11..."
+    HOSTAPD_URL="https://w1.fi/releases/hostapd-2.11.tar.gz"
+    HOSTAPD_SHA256="2b3facb632fd4f65e32f4bf82a76b4b72c501f995a4f62e330219fe7aed1747a"
+    LIBNL_URL="https://github.com/openwrt/libnl-tiny/archive/refs/heads/master.tar.gz"
+
+    curl -fsSL "$HOSTAPD_URL" -o "$WORK_DIR/hostapd.tar.gz"
+    ACTUAL_SHA=$(shasum -a 256 "$WORK_DIR/hostapd.tar.gz" | awk '{print $1}')
+    if [ "$ACTUAL_SHA" != "$HOSTAPD_SHA256" ]; then
+        echo "hostapd tarball SHA-256 mismatch: expected $HOSTAPD_SHA256, got $ACTUAL_SHA" >&2
+        exit 1
+    fi
+    curl -fsSL "$LIBNL_URL" -o "$WORK_DIR/libnl-tiny.tar.gz"
+
+    tar xzf "$WORK_DIR/hostapd.tar.gz" -C "$WORK_DIR"
+    tar xzf "$WORK_DIR/libnl-tiny.tar.gz" -C "$WORK_DIR"
+
+    LIBNL_DIR=$(echo "$WORK_DIR"/libnl-tiny-*)
+    (
+        cd "$LIBNL_DIR"
+        "$WORK_DIR/arm-cc" -c -Iinclude \
+            nl.c handlers.c msg.c attr.c cache.c cache_mngt.c object.c \
+            socket.c error.c genl.c genl_family.c genl_ctrl.c genl_mngt.c unl.c
+        zig ar rcs libnl-tiny.a ./*.o
+    )
+
+    (
+        cd "$WORK_DIR/hostapd-2.11/hostapd"
+        cat > .config <<EOF
+CONFIG_DRIVER_NL80211=y
+CONFIG_LIBNL_TINY=y
+CONFIG_IEEE80211N=y
+CONFIG_TLS=internal
+CONFIG_INTERNAL_LIBTOMMATH=y
+CONFIG_CRYPTO=internal
+CONFIG_NO_VLAN=y
+CONFIG_NO_ACCOUNTING=y
+CONFIG_NO_RADIUS=y
+CFLAGS += -I${LIBNL_DIR}/include -D_GNU_SOURCE
+LDFLAGS += -L${LIBNL_DIR} -static -s
+EOF
+        make -j"$(getconf _NPROCESSORS_ONLN 2>/dev/null || echo 4)" CC="$WORK_DIR/arm-cc" hostapd
+        cp hostapd "$OUT_DIR/hostapd"
+    )
+    chmod 0755 "$OUT_DIR/hostapd"
+fi
+
+ls -lh "$OUT_DIR/kindle-portal" "$OUT_DIR/hostapd"

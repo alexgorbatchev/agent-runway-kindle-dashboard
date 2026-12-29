@@ -3,5 +3,7 @@
 /.tmp/
 /.state/
 /.cache/
+/web/node_modules/
+/web/dist/
 *.png.tmp
 .DS_Store

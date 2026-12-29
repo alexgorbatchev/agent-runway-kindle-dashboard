@@ -1,0 +1,37 @@
+set dotenv-load := false
+
+default:
+    @just --list
+
+# Install portal dependencies
+setup:
+    bun install
+
+# Build embedded static portal bundle into dist/
+build:
+    bun run scripts/build.ts
+
+fmt:
+    bun fmt --no-script
+
+fmt-check:
+    bun fmt --no-script --check
+
+lint:
+    bun lint --no-script --deny-warnings
+
+fix:
+    bun lint --no-script --fix
+    bun fmt --no-script
+
+typecheck:
+    bun check --no-script
+
+unused:
+    bun run --bun ts-unused check tsconfig.json
+
+test:
+    bun test
+
+# Validate without modifying files
+check: fmt-check lint typecheck unused test

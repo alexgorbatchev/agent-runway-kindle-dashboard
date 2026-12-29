@@ -1,18 +1,38 @@
 #!/bin/sh
 set -eu
 
-# Enroll a WPA2 Wi-Fi network profile into Kindle's wifid over SSH so the device
-# can connect automatically when moved to another location.
-# Usage: WIFI_SSID="MyNet" WIFI_PSK="secret" sh wifi-add.sh
+# Enroll a Wi-Fi network profile into Kindle's encrypted wifid store via LIPC.
+# Usage:
+#   WIFI_SSID="MyNet" WIFI_PSK="secret" sh wifi-add.sh
+#   WIFI_SSID="OpenNet" WIFI_SECURED=0 sh wifi-add.sh
+
+export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/var/local/bin"
 
 if [ -z "${WIFI_SSID:-}" ]; then
     echo "WIFI_SSID is required" >&2
     exit 1
 fi
 
-if [ -n "${WIFI_PSK:-}" ]; then
-    lipc-set-prop -s com.lab126.wifid createProfile "essid=${WIFI_SSID};psk=${WIFI_PSK};secured=yes;store=yes"
+WIFI_SECURED="${WIFI_SECURED:-1}"
+WIFI_PSK="${WIFI_PSK:-}"
+
+escape_lipc_str() {
+    printf '%s' "$1" | sed -e 's/\\/\\\\/g' -e 's/"/\\"/g'
+}
+
+ESC_SSID=$(escape_lipc_str "$WIFI_SSID")
+
+if [ "$WIFI_SECURED" = "0" ]; then
+    printf '{ essid = "%s", secured = "no", smethod = "", key_mgmt = "NONE", store_nw_user_pref = (0) }\n' \
+        "$ESC_SSID" | lipc-hash-prop com.lab126.wifid createProfile >/dev/null
+    echo "Saved open Wi-Fi profile for SSID: ${WIFI_SSID}"
+elif [ -n "$WIFI_PSK" ]; then
+    ESC_PSK=$(escape_lipc_str "$WIFI_PSK")
+    printf '{ essid = "%s", secured = "yes", smethod = "wpa2", key_mgmt = "WPA2-PSK", psk = "%s", store_nw_user_pref = (0) }\n' \
+        "$ESC_SSID" "$ESC_PSK" | lipc-hash-prop com.lab126.wifid createProfile >/dev/null
+    echo "Saved WPA2 Wi-Fi profile for SSID: ${WIFI_SSID}"
 else
-    lipc-set-prop -s com.lab126.wifid createProfile "essid=${WIFI_SSID};secured=no;store=yes"
+    echo "Using existing saved Wi-Fi profile for SSID: ${WIFI_SSID}"
 fi
-echo "Saved Wi-Fi profile for SSID: ${WIFI_SSID}"
+
+lipc-set-prop com.lab126.cmd wirelessEnable 1 >/dev/null 2>&1 || true

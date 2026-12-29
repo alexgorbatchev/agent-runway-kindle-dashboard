@@ -8,11 +8,18 @@ CONFIG_FILE="$BASE_DIR/config"
 CURRENT_PNG="$BASE_DIR/current.png"
 TMP_PNG="/tmp/kindle-dashboard-next.png"
 LOCK_DIR="/tmp/kindle-dashboard-refresh.lock"
+SETUP_LOCK_DIR="/tmp/kindle-setup-active"
+WIFI_OK_FLAG="/tmp/kindle-dashboard-wifi-ok"
 LOG_FILE="/tmp/kindle-dashboard.log"
 
 log() {
     printf '%s [refresh] %s\n' "$(date '+%Y-%m-%d %H:%M:%S')" "$1" >> "$LOG_FILE"
 }
+
+if [ -d "$SETUP_LOCK_DIR" ]; then
+    log "setup hotspot active; skipping refresh"
+    exit 0
+fi
 
 if [ ! -f "$CONFIG_FILE" ]; then
     log "missing config: $CONFIG_FILE"
@@ -24,6 +31,7 @@ fi
 
 FBINK_BIN="${FBINK_BIN:-/var/local/bin/fbink}"
 TIMEZONE="${TIMEZONE:-UTC}"
+WIFI_CONNECT_TIMEOUT="${WIFI_CONNECT_TIMEOUT:-35}"
 
 if ! mkdir "$LOCK_DIR" 2>/dev/null; then
     log "refresh already in progress; skipping"
@@ -35,11 +43,14 @@ cleanup() {
 }
 trap cleanup EXIT INT TERM
 
-# Ensure wireless is enabled and wait up to 30s for wlan0 IPv4 after wake/boot.
+# Ensure wireless is enabled and wait up to WIFI_CONNECT_TIMEOUT seconds for wlan0 IPv4.
 lipc-set-prop com.lab126.cmd wirelessEnable 1 >/dev/null 2>&1 || true
 i=0
 IP=""
-while [ "$i" -lt 30 ]; do
+while [ "$i" -lt "$WIFI_CONNECT_TIMEOUT" ]; do
+    if [ -d "$SETUP_LOCK_DIR" ]; then
+        exit 0
+    fi
     IP=$(ifconfig wlan0 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p' | head -n 1 || true)
     if [ -n "$IP" ]; then
         break
@@ -49,9 +60,11 @@ while [ "$i" -lt 30 ]; do
 done
 
 if [ -z "$IP" ]; then
-    log "wifi not ready after 30s; keeping last image"
-    exit 1
+    log "wifi not ready after ${WIFI_CONNECT_TIMEOUT}s; keeping last image"
+    exit 2
 fi
+
+: > "$WIFI_OK_FLAG"
 
 FETCH_URL="$DASHBOARD_URL"
 case "$FETCH_URL" in

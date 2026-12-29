@@ -1,6 +1,9 @@
-`agent-runway-kindle-dashboard` renders live [Agent Runway](https://github.com/alexgorbatchev/agent-runway) usage forecasts into crisp 1072×1448 8-bit grayscale PNG images for a Kindle e-ink display, and includes a power-aware Kindle appliance daemon that keeps the screen updated over Wi-Fi.
+`agent-runway-kindle-dashboard` renders live [Agent Runway](https://github.com/alexgorbatchev/agent-runway) usage forecasts into crisp 1072×1448 8-bit grayscale PNG images for a Kindle e-ink display, and includes a power-aware Kindle appliance daemon with a built-in Wi-Fi setup hotspot and captive portal.
 
-<img alt="1072x1448 e-ink grayscale dashboard showing an inverted Codex run-out warning card above Claude and Antigravity status cards" src="docs/screenshots/dashboard.png" width="460">
+<p>
+  <img alt="1072x1448 e-ink grayscale dashboard showing an inverted Codex run-out warning card above Claude and Antigravity status cards" src="docs/screenshots/dashboard.png" width="380">
+  <img alt="1072x1448 e-ink Wi-Fi setup hotspot screen with scannable Wi-Fi and portal QR codes" src="docs/screenshots/setup-screen.png" width="380">
+</p>
 
 # What It Does
 
@@ -8,6 +11,7 @@
 - **High-contrast visual alerts:** Inverts provider cards that are projected to run out before reset to white-on-black so hot burn rates stand out across a room on reflective e-paper.
 - **Bearer-token access control:** Verifies `Authorization: Bearer <token>` against a configured SHA-256 digest in constant time and refuses to start without authentication unless explicitly opted out for local development.
 - **Power-aware Kindle daemon:** Refreshes every 10 minutes with instant double-tap refresh when plugged into USB power, and enters deep sleep when unplugged until the physical power button wakes Wi-Fi to fetch a fresh image.
+- **Fallback Wi-Fi setup hotspot:** When moved to a new location with no reachable saved Wi-Fi—or when you press and hold the screen for 4 seconds—switches into temporary Access Point mode, renders scannable QR codes on the e-ink display, serves a mobile captive portal to pick and save a new network, and switches back to normal Wi-Fi automatically.
 - **Charge-only USB mode and offline resilience:** Optionally disables Kindle USB drive mounting so laptop USB ports only charge the device, and retains the last good image on screen whenever a fetch fails.
 
 # How It Works
@@ -15,27 +19,37 @@
 1. The renderer HTTP service listens on a configured address and serves `/dashboard.png` (and `/dashboard.svg` for inspection) plus an unauthenticated `/health` check.
 2. On each authenticated request, the service fetches `/dashboard.json` from the configured Agent Runway instance, lays out all providers with their weekly pace bars, burn metrics, calendar-midnight burn-up charts, and active secondary limits, and rasterizes an 8-bit grayscale PNG.
 3. On the Kindle, an Upstart-managed daemon stops the stock Kindle UI and X11 stack, locks USB to charge-only if enabled, and calls `fbink` to display each downloaded PNG full-screen.
-4. When USB power is present, the daemon stays awake, refreshes on a fixed interval, and listens on the capacitive touchscreen for double-taps. When unplugged, it lets the Kindle enter deep sleep and refreshes on power-button wake.
+4. When USB power is present, the daemon stays awake, refreshes on a fixed interval, and listens on the capacitive touchscreen for double-taps (refresh) and 4-second holds (Wi-Fi setup). When unplugged, it lets the Kindle enter deep sleep and refreshes on power-button wake.
+5. In Wi-Fi setup mode, the Kindle scans nearby networks, displays a QR setup screen, broadcasts a temporary WPA2 hotspot using a static ARM `hostapd` binary with BusyBox `udhcpd` + `dnsd`, and serves an embedded captive portal on `http://192.168.4.1/`. Saving credentials writes the profile into Kindle's encrypted `wifid` store, tears down the hotspot and temporary firewall rules, reconnects, and refreshes the dashboard.
 
 # How it Really Works
 
 - **No browser or external font dependency at runtime:** Regular, SemiBold, and Bold weights of Maple Mono Normal NL (OFL-1.1) are compiled directly into the Rust binary, and SVG rasterization runs in-process to 8-bit Rec. 709 grayscale PNG.
-- **Stateless per request:** The HTTP service holds no disk state and writes nothing to the filesystem; every `/dashboard.png` request fetches fresh data from Agent Runway with `Cache-Control: no-store`.
+- **Stateless per request:** The HTTP renderer holds no disk state and writes nothing to the filesystem; every `/dashboard.png` request fetches fresh data from Agent Runway with `Cache-Control: no-store`.
 - **Fail-closed authentication:** `serve` exits on startup unless `AUTH_TOKEN_SHA256` is provided or `--allow-unauthenticated` is explicitly set. Only `/health` skips bearer verification.
-- **Kindle storage and escape hatch:** Device scripts and the cached `current.png` live under `/mnt/us/kindle-dashboard/`. Creating `/mnt/us/kindle-dashboard/DISABLE` prevents the daemon from stopping the stock UI on the next boot.
+- **Self-contained offline captive portal:** The mobile Wi-Fi setup UI (`web/`) is compiled with Bun + React into static assets embedded directly into the `kindle-portal` ARM binary, serving everything offline with `default-src 'self'` CSP and zero external requests.
+- **Safe AP teardown and timeouts:** Setup hotspot mode closes automatically after `SETUP_TIMEOUT` (default 5 minutes), removes its temporary `iptables` rules (UDP 67/53, TCP 80 on `wlan0`), restores `wifis`/`wifid`, and restores the cached dashboard image if cancelled or timed out.
+- **Kindle storage and escape hatch:** Device scripts, static ARM binaries, and `current.png` live under `/mnt/us/kindle-dashboard/`. Creating `/mnt/us/kindle-dashboard/DISABLE` prevents the daemon from stopping the stock UI on the next boot.
 - **Atomic screen updates:** Downloads write to `/tmp/kindle-dashboard-next.png`, verify the PNG magic header and minimum size, and only then replace `current.png` and invoke `fbink`.
 
 # Prerequisites
 
 - A reachable [Agent Runway](https://github.com/alexgorbatchev/agent-runway) instance serving `/dashboard.json`.
-- For the Kindle appliance: a jailbroken Kindle Paperwhite 3 (or compatible 1072×1448 e-ink Kindle) with key-only SSH and `fbink` installed at `/var/local/bin/fbink`.
+- For building from source: Rust 1.89+ and [Bun](https://bun.sh) 1.5.0+. Cross-compiling the static ARM Kindle binaries (`just build-kindle`) also requires `zig`, `make`, and the `armv7-unknown-linux-musleabi` Rust target.
+- For the Kindle appliance: a jailbroken Kindle Paperwhite 3 (or compatible 1072×1448 e-ink Kindle with `ath6kl_sdio` AP support) with key-only SSH, `jq`, and `fbink` installed under `/var/local/bin/`.
 
 # Installation
 
-Build the container image or compile the server binary with Rust 1.89+:
+Build the container image or compile locally:
 
 ```sh
 docker build -t agent-runway-kindle-dashboard .
+```
+
+Cross-compile the static ARMv7 Kindle hotspot binaries (`bin/kindle/hostapd` and `bin/kindle/kindle-portal`):
+
+```sh
+just build-kindle
 ```
 
 # Quick Start
@@ -61,9 +75,11 @@ curl -fsS -H "Authorization: Bearer $TOKEN" \
   "http://127.0.0.1:7888/dashboard.png" -o dashboard.png
 ```
 
-Deploy the appliance onto a jailbroken Kindle over SSH:
+Build the Kindle binaries and deploy the appliance onto a jailbroken Kindle over SSH:
 
 ```sh
+just build-kindle
+
 KINDLE_HOST=192.0.2.10 \
 SSH_KEY=~/.ssh/id_rsa \
 DASHBOARD_URL=https://your-host.example/dashboard.png \
@@ -109,6 +125,10 @@ agent-runway-kindle-dashboard render \
 | `TIMEZONE` | `America/Los_Angeles` | IANA timezone passed via `?tz=` |
 | `REFRESH_INTERVAL` | `600` | Seconds between automatic refreshes while plugged into USB power |
 | `DISABLE_USB_MOUNTING` | `1` | Set to `1` to disable USB mass storage export so computer ports only charge |
+| `AUTO_SETUP_HOTSPOT` | `1` | Set to `1` to launch the setup hotspot automatically when no saved Wi-Fi is reachable |
+| `HOTSPOT_SSID` | `Kindle-Runway-Setup` | SSID broadcast by the Kindle in Wi-Fi setup mode |
+| `HOTSPOT_PSK` | random per install | WPA2 passphrase for the setup hotspot (also printed and QR-encoded on the Kindle screen) |
+| `SETUP_TIMEOUT` | `300` | Seconds before the setup hotspot closes automatically and returns to client Wi-Fi |
 
 # License
 

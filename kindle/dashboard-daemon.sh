@@ -7,7 +7,9 @@ BASE_DIR="/mnt/us/kindle-dashboard"
 CONFIG_FILE="$BASE_DIR/config"
 DISABLE_FLAG="$BASE_DIR/DISABLE"
 REFRESH_SCRIPT="$BASE_DIR/dashboard-refresh.sh"
+SETUP_SCRIPT="$BASE_DIR/setup-hotspot.sh"
 TOUCH_SCRIPT="$BASE_DIR/touch-listener.lua"
+WIFI_OK_FLAG="/tmp/kindle-dashboard-wifi-ok"
 LOG_FILE="/tmp/kindle-dashboard.log"
 
 log() {
@@ -30,6 +32,8 @@ fi
 REFRESH_INTERVAL="${REFRESH_INTERVAL:-600}"
 DISABLE_USB_MOUNTING="${DISABLE_USB_MOUNTING:-1}"
 TOUCH_DEVICE="${TOUCH_DEVICE:-/dev/input/event1}"
+AUTO_SETUP_HOTSPOT="${AUTO_SETUP_HOTSPOT:-1}"
+OFFLINE_STREAK=0
 
 is_usb_plugged() {
     if [ -r /sys/class/power_supply/max77696-charger/online ]; then
@@ -42,6 +46,23 @@ is_usb_plugged() {
         *'"usb":true'*) return 0 ;;
         *) return 1 ;;
     esac
+}
+
+run_refresh_with_fallback() {
+    rc=0
+    /bin/sh "$REFRESH_SCRIPT" || rc=$?
+    if [ "$rc" = "2" ]; then
+        OFFLINE_STREAK=$((OFFLINE_STREAK + 1))
+        if [ "$AUTO_SETUP_HOTSPOT" = "1" ] && [ -f "$SETUP_SCRIPT" ]; then
+            if [ ! -f "$WIFI_OK_FLAG" ] || [ "$OFFLINE_STREAK" -ge 2 ]; then
+                log "no Wi-Fi available (streak=$OFFLINE_STREAK); entering setup hotspot mode"
+                OFFLINE_STREAK=0
+                /bin/sh "$SETUP_SCRIPT" || true
+            fi
+        fi
+    else
+        OFFLINE_STREAK=0
+    fi
 }
 
 # Wait briefly on boot for Wi-Fi and SSH to settle before stopping the stock UI stack.
@@ -65,18 +86,18 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 if [ -r "$TOUCH_DEVICE" ] && [ -f "$TOUCH_SCRIPT" ] && command -v lua >/dev/null 2>&1; then
-    lua "$TOUCH_SCRIPT" "$TOUCH_DEVICE" "/bin/sh $REFRESH_SCRIPT" >>"$LOG_FILE" 2>&1 &
+    lua "$TOUCH_SCRIPT" "$TOUCH_DEVICE" "/bin/sh $REFRESH_SCRIPT" "/bin/sh $SETUP_SCRIPT" >>"$LOG_FILE" 2>&1 &
     TOUCH_PID=$!
-    log "started double-tap listener (pid=$TOUCH_PID on $TOUCH_DEVICE)"
+    log "started touch listener (pid=$TOUCH_PID on $TOUCH_DEVICE)"
 fi
 
-# Initial refresh on startup.
+# Initial refresh on startup (falls back to setup hotspot if no saved Wi-Fi is reachable).
 lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
-/bin/sh "$REFRESH_SCRIPT" || true
+run_refresh_with_fallback
 
 while true; do
     if is_usb_plugged; then
-        # Plugged in: stay awake, auto-refresh every REFRESH_INTERVAL, instant double-tap active.
+        # Plugged in: stay awake, auto-refresh every REFRESH_INTERVAL, touch gestures active.
         lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
         ev=$(lipc-wait-event -s "$REFRESH_INTERVAL" com.lab126.powerd usbPlugOut 2>/dev/null || true)
         case "$ev" in
@@ -86,7 +107,7 @@ while true; do
                 ;;
         esac
         if is_usb_plugged; then
-            /bin/sh "$REFRESH_SCRIPT" || true
+            run_refresh_with_fallback
         fi
     else
         # Unplugged: allow deep sleep with last dashboard frozen on e-ink; wake on power button or USB plug-in.
@@ -96,6 +117,6 @@ while true; do
         log "woke on powerd event: ${ev:-none}"
         lipc-set-prop com.lab126.powerd preventScreenSaver 1 >/dev/null 2>&1 || true
         sleep 2
-        /bin/sh "$REFRESH_SCRIPT" || true
+        run_refresh_with_fallback
     fi
 done

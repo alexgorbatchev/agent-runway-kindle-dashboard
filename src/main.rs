@@ -1,10 +1,17 @@
+#[cfg(feature = "server")]
 use agent_runway_kindle_dashboard::{
     auth::TokenVerifier,
-    model::Dashboard,
-    render::Renderer,
     server::{self, ServerConfig},
 };
-use anyhow::{Context, Result, bail};
+use agent_runway_kindle_dashboard::{
+    model::Dashboard,
+    portal::{self, PortalConfig},
+    render::Renderer,
+    setup_screen::{self, HotspotScreenConfig},
+};
+#[cfg(feature = "server")]
+use anyhow::bail;
+use anyhow::{Context, Result};
 use chrono_tz::Tz;
 use clap::{Parser, Subcommand};
 use std::{fs, net::SocketAddr, path::PathBuf, time::Duration};
@@ -13,7 +20,7 @@ use std::{fs, net::SocketAddr, path::PathBuf, time::Duration};
 #[command(
     name = "agent-runway-kindle-dashboard",
     version,
-    about = "Render Agent Runway usage forecasts as 1072x1448 e-ink PNGs for Kindle"
+    about = "Render Agent Runway usage forecasts as 1072x1448 e-ink PNGs and run the Kindle setup portal"
 )]
 struct Cli {
     #[command(subcommand)]
@@ -23,6 +30,7 @@ struct Cli {
 #[derive(Debug, Subcommand)]
 enum Command {
     /// Run the HTTP server that fetches Agent Runway data and serves /dashboard.png
+    #[cfg(feature = "server")]
     Serve {
         /// Address and port to listen on
         #[arg(long, env = "LISTEN", default_value = "127.0.0.1:7888")]
@@ -75,6 +83,72 @@ enum Command {
         #[arg(long, env = "TIMEZONE", default_value = "UTC")]
         timezone: String,
     },
+
+    /// Render a 1072x1448 e-ink Wi-Fi setup hotspot or status screen PNG
+    SetupScreen {
+        /// Output PNG file path
+        #[arg(long)]
+        output: PathBuf,
+
+        /// Hotspot SSID to display and encode in the Wi-Fi QR code
+        #[arg(long, default_value = "Kindle-Runway-Setup")]
+        ssid: String,
+
+        /// Hotspot WPA2 passphrase (empty for open network)
+        #[arg(long, default_value = "")]
+        password: String,
+
+        /// Portal URL displayed and encoded in the second QR code
+        #[arg(long, default_value = "http://192.168.4.1")]
+        portal_url: String,
+
+        /// Auto-close timeout displayed in the footer (seconds)
+        #[arg(long, default_value_t = 300)]
+        timeout_secs: u64,
+
+        /// Render a full-screen status message instead of the QR setup instructions
+        #[arg(long)]
+        status_title: Option<String>,
+
+        /// Highlighted text (e.g. target SSID) shown on the status screen
+        #[arg(long, default_value = "")]
+        status_highlight: String,
+
+        /// Detail line shown beneath the highlight on the status screen
+        #[arg(long, default_value = "")]
+        status_detail: String,
+    },
+
+    /// Run the local Wi-Fi setup captive portal HTTP server on the Kindle
+    Portal {
+        /// Address and port to listen on
+        #[arg(long, default_value = "0.0.0.0:80")]
+        listen: SocketAddr,
+
+        /// Hotspot SSID displayed in the portal UI
+        #[arg(long, default_value = "Kindle-Runway-Setup")]
+        hotspot_ssid: String,
+
+        /// Captive portal redirect target URL
+        #[arg(long, default_value = "http://192.168.4.1/")]
+        portal_url: String,
+
+        /// Path to dumped `lipc-hash-prop -n com.lab126.wifid scanList` output
+        #[arg(long)]
+        scan_file: Option<PathBuf>,
+
+        /// Path to dumped `lipc-hash-prop -n com.lab126.wifid profileData` output
+        #[arg(long)]
+        profiles_file: Option<PathBuf>,
+
+        /// File path where submitted credentials or cancel result JSON is written
+        #[arg(long)]
+        result_file: PathBuf,
+
+        /// Maximum seconds before the portal automatically shuts down
+        #[arg(long, default_value_t = 300)]
+        timeout_secs: u64,
+    },
 }
 
 #[tokio::main]
@@ -85,6 +159,7 @@ async fn main() -> Result<()> {
 
 async fn run_cli(cli: Cli) -> Result<()> {
     match cli.command {
+        #[cfg(feature = "server")]
         Command::Serve {
             listen,
             runway_url,
@@ -131,7 +206,75 @@ async fn run_cli(cli: Cli) -> Result<()> {
                 .with_context(|| format!("failed to write {}", output.display()))?;
             Ok(())
         }
+        Command::SetupScreen {
+            output,
+            ssid,
+            password,
+            portal_url,
+            timeout_secs,
+            status_title,
+            status_highlight,
+            status_detail,
+        } => run_setup_screen(
+            &output,
+            ssid,
+            password,
+            portal_url,
+            timeout_secs,
+            status_title.as_deref(),
+            &status_highlight,
+            &status_detail,
+        ),
+        Command::Portal {
+            listen,
+            hotspot_ssid,
+            portal_url,
+            scan_file,
+            profiles_file,
+            result_file,
+            timeout_secs,
+        } => {
+            portal::run(PortalConfig {
+                listen,
+                hotspot_ssid,
+                portal_url,
+                scan_file,
+                profiles_file,
+                result_file,
+                timeout: Duration::from_secs(timeout_secs),
+            })
+            .await
+        }
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn run_setup_screen(
+    output: &std::path::Path,
+    ssid: String,
+    password: String,
+    portal_url: String,
+    timeout_secs: u64,
+    status_title: Option<&str>,
+    status_highlight: &str,
+    status_detail: &str,
+) -> Result<()> {
+    let renderer = Renderer::new();
+    let bytes = if let Some(title) = status_title {
+        setup_screen::render_status_png(&renderer, title, status_highlight, status_detail)?
+    } else {
+        setup_screen::render_hotspot_png(
+            &renderer,
+            &HotspotScreenConfig {
+                ssid,
+                password,
+                portal_url,
+                timeout_secs,
+            },
+        )?
+    };
+    fs::write(output, bytes).with_context(|| format!("failed to write {}", output.display()))?;
+    Ok(())
 }
 
 fn parse_tz(raw: &str) -> Result<Tz> {
@@ -173,6 +316,70 @@ mod tests {
         assert!(bytes.starts_with(&[0x89, b'P', b'N', b'G']));
     }
 
+    #[tokio::test]
+    async fn setup_screen_subcommand_writes_hotspot_and_status_pngs() {
+        let dir = tempdir().unwrap();
+        let hotspot_out = dir.path().join("hotspot.png");
+        let status_out = dir.path().join("status.png");
+
+        let cli = Cli::try_parse_from([
+            "agent-runway-kindle-dashboard",
+            "setup-screen",
+            "--output",
+            hotspot_out.to_str().unwrap(),
+            "--ssid",
+            "Kindle-Runway-Setup",
+            "--password",
+            "testpass42",
+        ])
+        .unwrap();
+        run_cli(cli).await.unwrap();
+        assert!(
+            fs::read(&hotspot_out)
+                .unwrap()
+                .starts_with(&[0x89, b'P', b'N', b'G'])
+        );
+
+        let status_cli = Cli::try_parse_from([
+            "agent-runway-kindle-dashboard",
+            "setup-screen",
+            "--output",
+            status_out.to_str().unwrap(),
+            "--status-title",
+            "Connecting to Wi-Fi",
+            "--status-highlight",
+            "Studio-WiFi",
+            "--status-detail",
+            "Refreshing dashboard",
+        ])
+        .unwrap();
+        run_cli(status_cli).await.unwrap();
+        assert!(
+            fs::read(&status_out)
+                .unwrap()
+                .starts_with(&[0x89, b'P', b'N', b'G'])
+        );
+    }
+
+    #[tokio::test]
+    async fn portal_subcommand_starts_and_exits_on_zero_timeout() {
+        let dir = tempdir().unwrap();
+        let result_file = dir.path().join("result.json");
+        let cli = Cli::try_parse_from([
+            "agent-runway-kindle-dashboard",
+            "portal",
+            "--listen",
+            "127.0.0.1:0",
+            "--result-file",
+            result_file.to_str().unwrap(),
+            "--timeout-secs",
+            "0",
+        ])
+        .unwrap();
+        run_cli(cli).await.unwrap();
+    }
+
+    #[cfg(feature = "server")]
     #[tokio::test]
     async fn serve_subcommand_refuses_to_start_without_auth_unless_opted_out() {
         let cli = Cli::try_parse_from(["agent-runway-kindle-dashboard", "serve"]).unwrap();
