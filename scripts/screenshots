@@ -1,5 +1,6 @@
 #!/usr/bin/env bash
-# Regenerate README screenshots from deterministic made-up fixture data. Never uses a real account or device password.
+# Regenerate README screenshots from deterministic made-up fixture data.
+# Never uses a real account, LAN network, or device password.
 set -euo pipefail
 
 root=$(cd "$(dirname "$0")/.." && pwd)
@@ -7,16 +8,92 @@ out_dir=${1:-"$root/docs/screenshots"}
 mkdir -p "$out_dir"
 out_dir=$(cd "$out_dir" && pwd)
 
-cargo run --manifest-path "$root/Cargo.toml" --locked -- render \
+cargo build --manifest-path "$root/Cargo.toml" --locked
+bin="$root/target/debug/agent-runway-kindle-dashboard"
+
+"$bin" render \
   --input "$root/scripts/fixture-dashboard.json" \
   --output "$out_dir/dashboard.png" \
   --timezone America/Los_Angeles
 
-cargo run --manifest-path "$root/Cargo.toml" --locked -- setup-screen \
+"$bin" setup-screen \
   --output "$out_dir/setup-screen.png" \
   --ssid "Kindle-Runway-Setup" \
   --password "runway-4279" \
   --portal-url "http://192.168.4.1" \
   --timeout-secs 300
 
-echo "Wrote $out_dir/dashboard.png and $out_dir/setup-screen.png"
+if command -v agent-browser >/dev/null 2>&1; then
+  tmp_dir=$(mktemp -d)
+  session=$(agent-browser session id --scope worktree --prefix readme-portal)
+  portal_pid=""
+  cleanup() {
+    agent-browser --session "$session" close >/dev/null 2>&1 || true
+    if [ -n "$portal_pid" ]; then
+      kill "$portal_pid" 2>/dev/null || true
+      wait "$portal_pid" 2>/dev/null || true
+    fi
+    rm -rf "$tmp_dir"
+  }
+  trap cleanup EXIT INT TERM
+
+  cat > "$tmp_dir/scan.txt" <<'EOF'
+Hash Index: 0
+	essid = "Studio-WiFi"
+	secured = "yes"
+	known = "no"
+	signal = (5)
+	signal_max = (5)
+Hash Index: 1
+	essid = "Home-Mesh"
+	secured = "yes"
+	known = "yes"
+	signal = (4)
+	signal_max = (5)
+Hash Index: 2
+	essid = "Cafe-Guest"
+	secured = "no"
+	known = "no"
+	signal = (2)
+	signal_max = (5)
+EOF
+
+  cat > "$tmp_dir/profiles.txt" <<'EOF'
+Hash Index: 0
+	essid = "Home-Mesh"
+Hash Index: 1
+	essid = "Workshop-2G"
+EOF
+
+  "$bin" portal \
+    --listen 127.0.0.1:18890 \
+    --hotspot-ssid "Kindle-Runway-Setup" \
+    --portal-url "http://127.0.0.1:18890/" \
+    --scan-file "$tmp_dir/scan.txt" \
+    --profiles-file "$tmp_dir/profiles.txt" \
+    --result-file "$tmp_dir/result.json" \
+    --timeout-secs 300 >/dev/null 2>&1 &
+  portal_pid=$!
+
+  for _ in $(seq 1 25); do
+    if curl -fsS http://127.0.0.1:18890/api/status >/dev/null 2>&1; then
+      break
+    fi
+    sleep 0.2
+  done
+
+  agent-browser --session "$session" set viewport 390 844 >/dev/null
+  agent-browser --session "$session" open "http://127.0.0.1:18890/" >/dev/null
+  agent-browser --session "$session" wait --text "Studio-WiFi" >/dev/null
+  agent-browser --session "$session" screenshot --full "$out_dir/portal-setup.png" >/dev/null
+
+  agent-browser --session "$session" find text "Studio-WiFi" click >/dev/null
+  agent-browser --session "$session" find label "Password" fill "synthetic-pass-42" >/dev/null
+  agent-browser --session "$session" find role button --name "Save and connect" click >/dev/null
+  agent-browser --session "$session" wait --text "Connecting Kindle to Studio-WiFi" >/dev/null
+  agent-browser --session "$session" screenshot --full "$out_dir/portal-connected.png" >/dev/null
+
+  echo "Wrote dashboard.png, setup-screen.png, portal-setup.png, and portal-connected.png in $out_dir"
+else
+  echo "Wrote dashboard.png and setup-screen.png in $out_dir (install agent-browser to regenerate portal screenshots)"
+fi

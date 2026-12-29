@@ -1,8 +1,17 @@
 `agent-runway-kindle-dashboard` renders live [Agent Runway](https://github.com/alexgorbatchev/agent-runway) usage forecasts into crisp 1072×1448 8-bit grayscale PNG images for a Kindle e-ink display, and includes a power-aware Kindle appliance daemon with a built-in Wi-Fi setup hotspot and captive portal.
 
 <p>
-  <img alt="1072x1448 e-ink grayscale dashboard showing an inverted Codex run-out warning card above Claude and Antigravity status cards" src="docs/screenshots/dashboard.png" width="380">
-  <img alt="1072x1448 e-ink Wi-Fi setup hotspot screen with scannable Wi-Fi and portal QR codes" src="docs/screenshots/setup-screen.png" width="380">
+  <img alt="1072x1448 e-ink grayscale dashboard showing an inverted Codex run-out warning card above Claude and Antigravity status cards with a top-right 180-degree flip button" src="docs/screenshots/dashboard.png" width="400">
+</p>
+
+## Wi-Fi Setup Hotspot
+
+When moved to a new location (or after pressing and holding the screen for 4 seconds), the Kindle broadcasts a temporary setup hotspot with scannable QR codes and serves a mobile captive portal to join any Wi-Fi network:
+
+<p>
+  <img alt="1072x1448 e-ink Wi-Fi setup hotspot screen with scannable Wi-Fi and portal QR codes" src="docs/screenshots/setup-screen.png" width="320">
+  <img alt="Mobile captive portal Wi-Fi setup screen showing scanned nearby networks and credentials form" src="docs/screenshots/portal-setup.png" width="210">
+  <img alt="Mobile captive portal confirmation screen after saving Wi-Fi credentials" src="docs/screenshots/portal-connected.png" width="210">
 </p>
 
 # What It Does
@@ -11,6 +20,7 @@
 - **High-contrast visual alerts:** Inverts provider cards that are projected to run out before reset to white-on-black so hot burn rates stand out across a room on reflective e-paper.
 - **Bearer-token access control:** Verifies `Authorization: Bearer <token>` against a configured SHA-256 digest in constant time and refuses to start without authentication unless explicitly opted out for local development.
 - **Power-aware Kindle daemon:** Refreshes every 10 minutes with instant double-tap refresh when plugged into USB power, and enters deep sleep when unplugged until the physical power button wakes Wi-Fi to fetch a fresh image.
+- **One-tap 180° screen flip:** Tap the top-right flip icon button on the Kindle display to invert portrait orientation immediately (for stands where the USB cable exits the top); the orientation persists across refreshes, wakes, and reboots.
 - **Fallback Wi-Fi setup hotspot:** When moved to a new location with no reachable saved Wi-Fi—or when you press and hold the screen for 4 seconds—switches into temporary Access Point mode, renders scannable QR codes on the e-ink display, serves a mobile captive portal to pick and save a new network, and switches back to normal Wi-Fi automatically.
 - **Charge-only USB mode and offline resilience:** Optionally disables Kindle USB drive mounting so laptop USB ports only charge the device, and retains the last good image on screen whenever a fetch fails.
 
