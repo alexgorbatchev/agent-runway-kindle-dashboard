@@ -307,6 +307,9 @@ EOF
     VERIFIED="0"
     WAIT_I=0
     while [ "$WAIT_I" -lt "$WIFI_VERIFY_TIMEOUT" ]; do
+        if [ "$WAIT_I" -eq 6 ]; then
+            lipc-set-prop com.lab126.cmd ensureConnection "wifi:${NEW_SSID}" >/dev/null 2>&1 || true
+        fi
         IP=$(ifconfig wlan0 2>/dev/null | sed -n 's/.*inet addr:\([0-9.]*\).*/\1/p' | head -n 1 || true)
         if [ -n "$IP" ]; then
             CUR_ESSID=$(current_connected_essid)
