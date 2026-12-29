@@ -6,6 +6,7 @@ export PATH="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin:/var/l
 BASE_DIR="/mnt/us/kindle-dashboard"
 CONFIG_FILE="$BASE_DIR/config"
 CURRENT_PNG="$BASE_DIR/current.png"
+ROTATION_FILE="$BASE_DIR/rotation"
 TMP_PNG="/tmp/kindle-dashboard-next.png"
 LOCK_DIR="/tmp/kindle-dashboard-refresh.lock"
 SETUP_LOCK_DIR="/tmp/kindle-setup-active"
@@ -94,5 +95,11 @@ if [ "$MAGIC" != "89504e47" ] || [ "$SIZE" -lt 1000 ]; then
 fi
 
 mv "$TMP_PNG" "$CURRENT_PNG"
+if [ -r "$ROTATION_FILE" ] && [ -w /sys/class/graphics/fb0/rotate ]; then
+    SAVED_ROT=$(tr -d ' \r\n' < "$ROTATION_FILE" 2>/dev/null || true)
+    if [ "$SAVED_ROT" = "1" ] || [ "$SAVED_ROT" = "3" ]; then
+        echo "$SAVED_ROT" > /sys/class/graphics/fb0/rotate
+    fi
+fi
 "$FBINK_BIN" -c -f -g "file=$CURRENT_PNG" >/dev/null 2>>"$LOG_FILE"
 log "rendered $SIZE bytes from $DASHBOARD_URL"

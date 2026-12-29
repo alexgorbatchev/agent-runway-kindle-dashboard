@@ -35,6 +35,10 @@ pub fn build_svg(dashboard: &Dashboard, tz: Tz) -> String {
     // Header (no bottom border line; top card border serves as the visual divider)
     let header_baseline = PAD_TOP + 30.0;
     let updated = format_iso(&dashboard.generated_at, tz);
+    let flip_btn_size = 30.0;
+    let flip_btn_x = w - PAD_X - flip_btn_size;
+    let flip_btn_y = PAD_TOP + 4.0;
+    let updated_baseline = flip_btn_y + flip_btn_size / 2.0 + 6.5;
     let _ = writeln!(
         out,
         r##"<text x="{PAD_X}" y="{header_baseline}" font-family="{FONT_FAMILY}" font-size="35" font-weight="700" fill="#000000">Agent Runway</text>"##
@@ -46,10 +50,11 @@ pub fn build_svg(dashboard: &Dashboard, tz: Tz) -> String {
     );
     let _ = writeln!(
         out,
-        r##"<text x="{}" y="{header_baseline}" text-anchor="end" font-family="{FONT_FAMILY}" font-size="18" font-weight="600" fill="#111111">Updated {}</text>"##,
-        w - PAD_X,
+        r##"<text x="{}" y="{updated_baseline:.1}" text-anchor="end" font-family="{FONT_FAMILY}" font-size="18" font-weight="600" fill="#111111">Updated {}</text>"##,
+        flip_btn_x - 14.0,
         escape_xml(&updated)
     );
+    draw_flip_button(&mut out, flip_btn_x, flip_btn_y, flip_btn_size);
 
     let cards_top = PAD_TOP + HEADER_HEIGHT + HEADER_GAP;
     let cards_avail_h = h - cards_top - PAD_BOTTOM;
@@ -78,6 +83,25 @@ pub fn build_svg(dashboard: &Dashboard, tz: Tz) -> String {
 
     out.push_str("</svg>\n");
     out
+}
+
+fn draw_flip_button(out: &mut String, x: f64, y: f64, size: f64) {
+    let cx = x + size / 2.0;
+    let cy = y + size / 2.0;
+    let left_x = cx - 4.5;
+    let right_x = cx + 4.5;
+    let top_y = cy - 7.5;
+    let bot_y = cy + 7.5;
+    let _ = writeln!(
+        out,
+        r##"<g id="flip-button"><rect x="{x:.1}" y="{y:.1}" width="{size:.1}" height="{size:.1}" rx="6" ry="6" fill="#ffffff" stroke="#000000" stroke-width="1.8"/><path d="M {left_x:.1} {bot_y:.1} L {left_x:.1} {top_y:.1} M {l1:.1} {t1:.1} L {left_x:.1} {top_y:.1} L {l2:.1} {t1:.1} M {right_x:.1} {top_y:.1} L {right_x:.1} {bot_y:.1} M {r1:.1} {b1:.1} L {right_x:.1} {bot_y:.1} L {r2:.1} {b1:.1}" fill="none" stroke="#000000" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></g>"##,
+        l1 = left_x - 3.5,
+        l2 = left_x + 3.5,
+        t1 = top_y + 3.8,
+        r1 = right_x - 3.5,
+        r2 = right_x + 3.5,
+        b1 = bot_y - 3.8,
+    );
 }
 
 fn draw_empty_state(out: &mut String, x: f64, y: f64, w: f64, h: f64) {
@@ -1040,6 +1064,7 @@ mod tests {
         };
         let empty_svg = build_svg(&empty, chrono_tz::UTC);
         assert!(empty_svg.contains("No providers reported"));
+        assert!(empty_svg.contains(r#"id="flip-button""#));
 
         let unknown = Dashboard {
             generated_at: "2026-12-28T22:48:00Z".to_owned(),

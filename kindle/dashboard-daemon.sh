@@ -8,6 +8,8 @@ CONFIG_FILE="$BASE_DIR/config"
 DISABLE_FLAG="$BASE_DIR/DISABLE"
 REFRESH_SCRIPT="$BASE_DIR/dashboard-refresh.sh"
 SETUP_SCRIPT="$BASE_DIR/setup-hotspot.sh"
+FLIP_SCRIPT="$BASE_DIR/dashboard-flip.sh"
+ROTATION_FILE="$BASE_DIR/rotation"
 TOUCH_SCRIPT="$BASE_DIR/touch-listener.lua"
 WIFI_OK_FLAG="/tmp/kindle-dashboard-wifi-ok"
 LOG_FILE="/tmp/kindle-dashboard.log"
@@ -72,6 +74,13 @@ log "stopping stock Kindle UI and X11 stack"
 initctl stop lab126_gui >/dev/null 2>&1 || true
 initctl stop x >/dev/null 2>&1 || true
 
+if [ -r "$ROTATION_FILE" ] && [ -w /sys/class/graphics/fb0/rotate ]; then
+    SAVED_ROT=$(tr -d ' \r\n' < "$ROTATION_FILE" 2>/dev/null || true)
+    if [ "$SAVED_ROT" = "1" ] || [ "$SAVED_ROT" = "3" ]; then
+        echo "$SAVED_ROT" > /sys/class/graphics/fb0/rotate
+    fi
+fi
+
 if [ "$DISABLE_USB_MOUNTING" = "1" ]; then
     log "locking USB to charge-only mode"
     lipc-set-prop com.lab126.volumd disableMounting 1 >/dev/null 2>&1 || true
@@ -86,7 +95,7 @@ cleanup() {
 trap cleanup EXIT INT TERM
 
 if [ -r "$TOUCH_DEVICE" ] && [ -f "$TOUCH_SCRIPT" ] && command -v lua >/dev/null 2>&1; then
-    lua "$TOUCH_SCRIPT" "$TOUCH_DEVICE" "/bin/sh $REFRESH_SCRIPT" "/bin/sh $SETUP_SCRIPT" >>"$LOG_FILE" 2>&1 &
+    lua "$TOUCH_SCRIPT" "$TOUCH_DEVICE" "/bin/sh $REFRESH_SCRIPT" "/bin/sh $SETUP_SCRIPT" "/bin/sh $FLIP_SCRIPT" >>"$LOG_FILE" 2>&1 &
     TOUCH_PID=$!
     log "started touch listener (pid=$TOUCH_PID on $TOUCH_DEVICE)"
 fi

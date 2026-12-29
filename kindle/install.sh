@@ -54,7 +54,7 @@ run_ssh() {
 echo "Uploading appliance scripts to ${KINDLE_USER}@${KINDLE_HOST}..."
 run_ssh 'mkdir -p /mnt/us/kindle-dashboard /mnt/us/kindle-dashboard/bin'
 
-for file in dashboard-refresh.sh dashboard-daemon.sh setup-hotspot.sh touch-listener.lua wifi-add.sh; do
+for file in dashboard-refresh.sh dashboard-daemon.sh dashboard-flip.sh setup-hotspot.sh touch-listener.lua wifi-add.sh; do
     run_ssh "cat > /mnt/us/kindle-dashboard/$file" < "$SCRIPT_DIR/$file"
 done
 

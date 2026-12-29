@@ -1,22 +1,32 @@
 #!/usr/bin/lua
 -- Blocking touch gesture listener for Kindle Paperwhite 3 (/dev/input/event1).
 -- Consumes 0% CPU while idle:
---   - Double-tap (2 taps within 600ms): runs dashboard-refresh.sh
+--   - Single tap on the visual top-right flip button: runs dashboard-flip.sh
+--   - Double-tap (2 taps within 600ms) elsewhere: runs dashboard-refresh.sh
 --   - Press-and-hold (>= 4000ms): runs setup-hotspot.sh
 
 local DEVICE = arg[1] or "/dev/input/event1"
 local REFRESH_CMD = arg[2] or "/bin/sh /mnt/us/kindle-dashboard/dashboard-refresh.sh"
 local SETUP_CMD = arg[3] or "/bin/sh /mnt/us/kindle-dashboard/setup-hotspot.sh"
+local FLIP_CMD = arg[4] or "/bin/sh /mnt/us/kindle-dashboard/dashboard-flip.sh"
+
+local SCREEN_MAX_X = 1071
+local SCREEN_MAX_Y = 1447
+local FLIP_ZONE_MIN_X = 930
+local FLIP_ZONE_MAX_Y = 115
 
 local DOUBLE_TAP_WINDOW_MS = 600
 local DEBOUNCE_MS = 80
 local REFRESH_COOLDOWN_MS = 4000
+local FLIP_COOLDOWN_MS = 1500
 local LONG_PRESS_MS = 4000
 local SETUP_COOLDOWN_MS = 10000
 
 local EV_KEY = 1
 local EV_ABS = 3
 local BTN_TOUCH = 330
+local ABS_MT_POSITION_X = 53
+local ABS_MT_POSITION_Y = 54
 local ABS_MT_TRACKING_ID = 57
 
 local function u16le(s, i)
@@ -37,11 +47,36 @@ local function s32le(s, i)
     return v
 end
 
+local function is_flipped_180()
+    local rf = io.open("/sys/class/graphics/fb0/rotate", "r")
+    if not rf then
+        return false
+    end
+    local content = rf:read("*a") or ""
+    rf:close()
+    return content:match("^%s*1%s*$") ~= nil
+end
+
+local function in_flip_button(x, y)
+    if x < 0 or y < 0 then
+        return false
+    end
+    local vx, vy = x, y
+    if is_flipped_180() then
+        vx = SCREEN_MAX_X - x
+        vy = SCREEN_MAX_Y - y
+    end
+    return vx >= FLIP_ZONE_MIN_X and vy <= FLIP_ZONE_MAX_Y
+end
+
 local f = assert(io.open(DEVICE, "rb"))
 local last_tap_ms = 0
 local last_refresh_ms = 0
+local last_flip_ms = 0
 local last_setup_ms = 0
 local press_down_ms = 0
+local touch_x = -1
+local touch_y = -1
 local mt_down = false
 local seen_btn_touch = false
 
@@ -55,6 +90,14 @@ while true do
     local ev_type = u16le(chunk, 9)
     local code = u16le(chunk, 11)
     local value = s32le(chunk, 13)
+
+    if ev_type == EV_ABS then
+        if code == ABS_MT_POSITION_X then
+            touch_x = value
+        elseif code == ABS_MT_POSITION_Y then
+            touch_y = value
+        end
+    end
 
     local is_tap_down = false
     local is_tap_up = false
@@ -87,6 +130,12 @@ while true do
             if (now_ms - last_setup_ms) >= SETUP_COOLDOWN_MS then
                 last_setup_ms = now_ms
                 os.execute(SETUP_CMD .. " &")
+            end
+        elseif in_flip_button(touch_x, touch_y) then
+            last_tap_ms = 0
+            if (now_ms - last_flip_ms) >= FLIP_COOLDOWN_MS then
+                last_flip_ms = now_ms
+                os.execute(FLIP_CMD .. " &")
             end
         else
             local delta = now_ms - last_tap_ms
