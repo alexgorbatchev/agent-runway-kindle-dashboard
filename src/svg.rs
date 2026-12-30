@@ -14,6 +14,12 @@ const PAD_BOTTOM: f64 = 30.0;
 const HEADER_HEIGHT: f64 = 40.0;
 const HEADER_GAP: f64 = 16.0;
 const CARD_GAP: f64 = 18.0;
+/// Every Maple Mono glyph advances by this share of the font size.
+const GLYPH_ADVANCE: f64 = 0.6;
+/// Space between a status pill's edges and its content.
+const PILL_PAD: f64 = 14.0;
+/// Where a pill's text starts when an icon precedes it.
+const PILL_TEXT_X: f64 = 34.0;
 
 /// Builds the complete 1072x1448 e-ink SVG document for an Agent Runway dashboard snapshot.
 #[must_use]
@@ -168,7 +174,7 @@ fn draw_provider_card(
             out,
             r#"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="{FONT_FAMILY}" font-size="15.5" font-weight="700" fill="{fg}">{}</text>"#,
             cursor_x + tag_w / 2.0,
-            y + 39.5,
+            y + 38.5,
             escape_xml(plan)
         );
         cursor_x += tag_w + 14.0;
@@ -180,7 +186,8 @@ fn draw_provider_card(
     let status = status_text(provider);
     let limit_name = primary.map(|limit| clean_primary_limit_name(&limit.name));
     let name_fits = limit_name.as_ref().is_none_or(|name| {
-        cursor_x + (name.chars().count() as f64) * 10.8 + 12.0 <= ir - status_pill_width(&status)
+        cursor_x + (name.chars().count() as f64) * 10.8 + 12.0
+            <= ir - status_pill_width(provider.state, &status)
     });
     if let Some(name) = limit_name.as_ref().filter(|_| name_fits) {
         let _ = writeln!(
@@ -295,8 +302,23 @@ fn draw_provider_card(
     }
 }
 
-fn status_pill_width(text: &str) -> f64 {
-    (text.chars().count() as f64) * 11.8 + 48.0
+fn text_width(text: &str, font_size: f64) -> f64 {
+    (text.chars().count() as f64) * font_size * GLYPH_ADVANCE
+}
+
+const fn status_font_size(state: ForecastState) -> f64 {
+    match state {
+        ForecastState::RunsOut | ForecastState::Exhausted => 19.5,
+        ForecastState::Lasts | ForecastState::Unknown => 19.0,
+    }
+}
+
+fn status_pill_width(state: ForecastState, text: &str) -> f64 {
+    let text_x = match state {
+        ForecastState::Unknown => PILL_PAD,
+        _ => PILL_TEXT_X,
+    };
+    text_x + text_width(text, status_font_size(state)) + PILL_PAD
 }
 
 /// The headline, extended with what the card needs to judge it: for a limit that lasts, the share
@@ -342,7 +364,8 @@ fn status_text(provider: &Provider) -> String {
 
 fn draw_status_pill(out: &mut String, state: ForecastState, headline: &str, right_x: f64, y: f64) {
     let h = 36.0;
-    let pill_w = status_pill_width(headline);
+    let pill_w = status_pill_width(state, headline);
+    let font_size = status_font_size(state);
     let px = right_x - pill_w;
 
     match state {
@@ -352,7 +375,7 @@ fn draw_status_pill(out: &mut String, state: ForecastState, headline: &str, righ
                 r##"<rect x="{px:.1}" y="{y:.1}" width="{pill_w:.1}" height="{h}" rx="6" ry="6" fill="#ffffff"/>"##
             );
             // Solid triangle alert icon
-            let tx = px + 14.0;
+            let tx = px + PILL_PAD;
             let ty = y + 11.0;
             let _ = writeln!(
                 out,
@@ -366,8 +389,8 @@ fn draw_status_pill(out: &mut String, state: ForecastState, headline: &str, righ
             );
             let _ = writeln!(
                 out,
-                r##"<text x="{:.1}" y="{:.1}" font-family="{FONT_FAMILY}" font-size="19.5" font-weight="700" fill="#000000">{}</text>"##,
-                px + 34.0,
+                r##"<text x="{:.1}" y="{:.1}" font-family="{FONT_FAMILY}" font-size="{font_size}" font-weight="700" fill="#000000">{}</text>"##,
+                px + PILL_TEXT_X,
                 y + 24.5,
                 escape_xml(headline)
             );
@@ -378,7 +401,7 @@ fn draw_status_pill(out: &mut String, state: ForecastState, headline: &str, righ
                 r##"<rect x="{px:.1}" y="{y:.1}" width="{pill_w:.1}" height="{h}" rx="6" ry="6" fill="#ffffff" stroke="#000000" stroke-width="2"/>"##
             );
             // Crisp checkmark SVG
-            let cx = px + 13.0;
+            let cx = px + PILL_PAD;
             let cy = y + 18.0;
             let _ = writeln!(
                 out,
@@ -392,8 +415,8 @@ fn draw_status_pill(out: &mut String, state: ForecastState, headline: &str, righ
             );
             let _ = writeln!(
                 out,
-                r##"<text x="{:.1}" y="{:.1}" font-family="{FONT_FAMILY}" font-size="19" font-weight="700" fill="#000000">{}</text>"##,
-                px + 33.0,
+                r##"<text x="{:.1}" y="{:.1}" font-family="{FONT_FAMILY}" font-size="{font_size}" font-weight="700" fill="#000000">{}</text>"##,
+                px + PILL_TEXT_X,
                 y + 24.5,
                 escape_xml(headline)
             );
@@ -405,7 +428,7 @@ fn draw_status_pill(out: &mut String, state: ForecastState, headline: &str, righ
             );
             let _ = writeln!(
                 out,
-                r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="{FONT_FAMILY}" font-size="19" font-weight="700" fill="#000000">{}</text>"##,
+                r##"<text x="{:.1}" y="{:.1}" text-anchor="middle" font-family="{FONT_FAMILY}" font-size="{font_size}" font-weight="700" fill="#000000">{}</text>"##,
                 px + pill_w / 2.0,
                 y + 24.5,
                 escape_xml(headline)
@@ -534,7 +557,7 @@ fn draw_metrics_table(
         if *highlight {
             let badge_fill = if alert { "#ffffff" } else { "#000000" };
             let badge_text = if alert { "#000000" } else { "#ffffff" };
-            let pw = (val.chars().count() as f64) * 10.9 + 14.0;
+            let pw = text_width(val, 17.5) + 14.0;
             // Extend pill right edge by 7px so its inner text right-aligns cleanly with sibling rows.
             let px = x + w - pw + 7.0;
             let _ = writeln!(
