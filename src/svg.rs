@@ -299,9 +299,17 @@ fn status_pill_width(text: &str) -> f64 {
     (text.chars().count() as f64) * 11.8 + 48.0
 }
 
-/// The headline, extended for a limit that runs out with how long before its reset that happens.
-/// Names the limit when it is not the one the card charts.
+/// The headline, extended with what the card needs to judge it: for a limit that lasts, the share
+/// of the charted limit left over at its reset; for one that runs out, how long before its reset
+/// that happens, naming the limit when it is not the charted one.
 fn status_text(provider: &Provider) -> String {
+    if provider.state == ForecastState::Lasts
+        && let Some(unused) = provider
+            .primary_limit()
+            .and_then(|limit| limit.unused_at_reset.as_deref())
+    {
+        return format!("{}, with {unused} unused", provider.headline);
+    }
     let (Some(before), Some(when)) = (
         provider.before_reset.as_deref(),
         provider.headline.strip_prefix("Runs out "),
@@ -1124,6 +1132,15 @@ mod tests {
 
         provider.headline = "Used up".to_owned();
         assert_eq!(status_text(&provider), "Used up");
+    }
+
+    #[test]
+    fn headline_states_what_the_charted_limit_leaves_unused() {
+        let mut provider = sample_dashboard().providers.remove(1);
+        assert_eq!(status_text(&provider), "Lasts until reset, with 97% unused");
+
+        provider.limits[0].unused_at_reset = None;
+        assert_eq!(status_text(&provider), "Lasts until reset");
     }
 
     #[test]
