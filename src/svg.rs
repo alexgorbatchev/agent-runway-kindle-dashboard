@@ -175,18 +175,25 @@ fn draw_provider_card(
     }
 
     let primary = provider.primary_limit();
-    if let Some(limit) = primary {
-        let clean_name = clean_primary_limit_name(&limit.name);
+    // Status pill (top-right). The limit name sits beside the plan, or on the meter when a long
+    // status needs that space.
+    let status = status_text(provider);
+    let limit_name = primary.map(|limit| clean_primary_limit_name(&limit.name));
+    let name_fits = limit_name.as_ref().is_none_or(|name| {
+        cursor_x + (name.chars().count() as f64) * 10.8 + 12.0 <= ir - status_pill_width(&status)
+    });
+    if let Some(name) = limit_name.as_ref().filter(|_| name_fits) {
         let _ = writeln!(
             out,
             r#"<text x="{cursor_x:.1}" y="{:.1}" font-family="{FONT_FAMILY}" font-size="18" font-weight="600" fill="{sub_fg}">{}</text>"#,
             y + 41.0,
-            escape_xml(&clean_name)
+            escape_xml(name)
         );
     }
-
-    // Status pill (top-right)
-    draw_status_pill(out, provider.state, &provider.headline, ir, y + 16.0);
+    draw_status_pill(out, provider.state, &status, ir, y + 16.0);
+    let used_label = limit_name
+        .filter(|_| !name_fits)
+        .map_or_else(|| "Used".to_owned(), |name| format!("{name} used"));
 
     let Some(limit) = primary else {
         let msg = provider.notice.as_deref().unwrap_or(&provider.detail);
@@ -203,7 +210,8 @@ fn draw_provider_card(
     let pace_top_y = y + 79.0;
     let _ = writeln!(
         out,
-        r#"<text x="{ix:.1}" y="{pace_top_y:.1}" font-family="{FONT_FAMILY}" font-size="17" font-weight="600" fill="{sub_fg}">Used</text>"#
+        r#"<text x="{ix:.1}" y="{pace_top_y:.1}" font-family="{FONT_FAMILY}" font-size="17" font-weight="600" fill="{sub_fg}">{}</text>"#,
+        escape_xml(&used_label)
     );
     let _ = writeln!(
         out,
@@ -287,11 +295,46 @@ fn draw_provider_card(
     }
 }
 
+fn status_pill_width(text: &str) -> f64 {
+    (text.chars().count() as f64) * 11.8 + 48.0
+}
+
+/// The headline, extended for a limit that runs out with how long before its reset that happens.
+/// Names the limit when it is not the one the card charts.
+fn status_text(provider: &Provider) -> String {
+    let (Some(before), Some(when)) = (
+        provider.before_reset.as_deref(),
+        provider.headline.strip_prefix("Runs out "),
+    ) else {
+        return provider.headline.clone();
+    };
+    // Agent Runway builds its headline from the limit that runs out first.
+    let first_out = provider
+        .limits
+        .iter()
+        .filter(|limit| limit.state == ForecastState::RunsOut)
+        .min_by_key(|limit| {
+            limit
+                .runs_out_at
+                .as_deref()
+                .and_then(|at| DateTime::parse_from_rfc3339(at).ok())
+        });
+    let primary_id = provider.primary_limit().map(|limit| limit.id.as_str());
+    let subject = first_out
+        .filter(|limit| Some(limit.id.as_str()) != primary_id)
+        .map_or_else(
+            || "Runs out".to_owned(),
+            |limit| {
+                let name = clean_primary_limit_name(&strip_limit_suffix(&limit.name));
+                format!("{name} runs out")
+            },
+        );
+    format!("{subject} {before}, {when}")
+}
+
 fn draw_status_pill(out: &mut String, state: ForecastState, headline: &str, right_x: f64, y: f64) {
     let h = 36.0;
-    let char_w = 11.8;
-    let text_w = (headline.chars().count() as f64) * char_w;
-    let pill_w = text_w + 48.0;
+    let pill_w = status_pill_width(headline);
     let px = right_x - pill_w;
 
     match state {
@@ -955,6 +998,7 @@ mod tests {
                     state: ForecastState::RunsOut,
                     headline: "Runs out in 4d 7h".to_owned(),
                     detail: "Weekly limit".to_owned(),
+                    before_reset: None,
                     notice: None,
                     sign_in_url: None,
                     limits: vec![Limit {
@@ -990,6 +1034,7 @@ mod tests {
                     state: ForecastState::Lasts,
                     headline: "Lasts until reset".to_owned(),
                     detail: String::new(),
+                    before_reset: None,
                     notice: None,
                     sign_in_url: None,
                     limits: vec![
@@ -1056,6 +1101,48 @@ mod tests {
     }
 
     #[test]
+    fn headline_states_the_lead_before_reset_for_the_limit_that_runs_out_first() {
+        let mut provider = sample_dashboard().providers.remove(0);
+        assert_eq!(status_text(&provider), "Runs out in 4d 7h");
+
+        provider.before_reset = Some("1d 17h before reset".to_owned());
+        assert_eq!(
+            status_text(&provider),
+            "Runs out 1d 17h before reset, in 4d 7h"
+        );
+
+        let mut sooner = provider.limits[0].clone();
+        sooner.id = "codex-5h".to_owned();
+        sooner.name = "5-hour limit".to_owned();
+        sooner.runs_out_at = Some("2026-12-29T01:00:00Z".to_owned());
+        sooner.chart = None;
+        provider.limits.push(sooner);
+        assert_eq!(
+            status_text(&provider),
+            "5-hour runs out 1d 17h before reset, in 4d 7h"
+        );
+
+        provider.headline = "Used up".to_owned();
+        assert_eq!(status_text(&provider), "Used up");
+    }
+
+    #[test]
+    fn moves_the_limit_name_to_the_meter_when_the_status_needs_its_space() {
+        let mut dashboard = sample_dashboard();
+        let svg = build_svg(&dashboard, chrono_tz::UTC);
+        assert!(svg.contains(">Weekly limit</text>"));
+        assert!(!svg.contains(">Weekly limit used</text>"));
+
+        dashboard.providers[0].name = "A provider with a long name".to_owned();
+        dashboard.providers[0].before_reset = Some("1d 17h before reset".to_owned());
+        let svg = build_svg(&dashboard, chrono_tz::UTC);
+        assert!(svg.contains(">Runs out 1d 17h before reset, in 4d 7h</text>"));
+        assert!(svg.contains(">Weekly limit used</text>"));
+        // Only the other card still carries the name in its header.
+        assert_eq!(svg.matches(">Weekly limit</text>").count(), 1);
+    }
+
+    #[test]
     fn handles_empty_and_unknown_providers_without_panicking() {
         let empty = Dashboard {
             generated_at: "not-a-timestamp".to_owned(),
@@ -1075,6 +1162,7 @@ mod tests {
                 state: ForecastState::Unknown,
                 headline: "Sign in required".to_owned(),
                 detail: "Not authenticated".to_owned(),
+                before_reset: None,
                 notice: Some("Sign in at hub".to_owned()),
                 sign_in_url: None,
                 limits: vec![],

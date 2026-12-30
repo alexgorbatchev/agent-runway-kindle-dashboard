@@ -36,6 +36,8 @@ pub struct Provider {
     pub state: ForecastState,
     pub headline: String,
     pub detail: String,
+    /// How long before its reset the first limit to run out does so, such as `23h before reset`.
+    pub before_reset: Option<String>,
     pub notice: Option<String>,
     pub sign_in_url: Option<String>,
     pub limits: Vec<Limit>,
@@ -140,6 +142,7 @@ mod tests {
             state: ForecastState::Lasts,
             headline: "Lasts until reset".to_owned(),
             detail: String::new(),
+            before_reset: None,
             notice: None,
             sign_in_url: None,
             limits: vec![

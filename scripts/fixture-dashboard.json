@@ -9,6 +9,7 @@
       "state": "runs_out",
       "headline": "Runs out in 1d 7h",
       "detail": "Weekly limit, resets in 2d 6h",
+      "before_reset": "23h before reset",
       "notice": null,
       "sign_in_url": null,
       "limits": [

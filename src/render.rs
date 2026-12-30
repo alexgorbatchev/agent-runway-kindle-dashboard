@@ -110,6 +110,7 @@ mod tests {
                 state: ForecastState::Lasts,
                 headline: "Lasts until reset".to_owned(),
                 detail: String::new(),
+                before_reset: None,
                 notice: None,
                 sign_in_url: None,
                 limits: vec![Limit {
